@@ -153,6 +153,20 @@ class CombatLog(unittest.TestCase):
         self.assertEqual(d["spellDmg"]["Fireball"], 9000)
         self.assertEqual(d["spellDmg"]["Melee"], 67)
 
+    def test_kills_by_name_are_mobs_not_players_or_their_totems(self):
+        # Live: Stefan Slime's kills held enemy players and their Earthgrab Totems and Healing Wards from battlegrounds
+        foe = 'Player-4700-00000C01,"Gank-Alot-PvP-EU",0x548,0x80000000'
+        totem = 'Creature-0-4700-0-1-2-0000000001,"Earthgrab Totem",0x2148,0x80000000'
+        self.write(STANDARD + [
+            line(f"PARTY_KILL,{me()},{foe},0", 10),
+            line(f"PARTY_KILL,{me()},{totem},0", 11),
+        ])
+        d = self.run_app()
+        self.assertEqual((d["days"][DAY]["kb"], d["days"][DAY]["hk"]), (2, 1))  # the wolf and the player, not the totem
+        self.assertNotIn("Gank Alot", d["kills"])
+        self.assertNotIn("Earthgrab Totem", d["kills"])
+        self.assertEqual([k["name"] for k in d["pvpKills"]], ["Gank Alot"])
+
     def test_pet_damage_is_named_apart(self):
         pet = 'Pet-0-4621-0-116-299-0100000001,"Wolf",0x1111,0x80000000'
         self.write(STANDARD + [line(f"SWING_DAMAGE,{pet},{wolf()},{block(WOLF)},40,40,-1,1,0,0,0,nil,nil,nil", 10)])

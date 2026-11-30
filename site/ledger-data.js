@@ -47,6 +47,25 @@
     return { src, updated };
   }
 
+  // FunStats 1.13.6 folded the "Name-" copies (Forever's empty realm, 2026-11-20) into the real character but kept the
+  // copy's /played counter, which had started at 0, so /played at each later ding restarts near 0. The day tallies were
+  // added up right, so they tell how much was lost: the lost part is everything played minus the counter, but no more
+  // than the ding before the drop plus what was played from that ding's day until the split.
+  function fixPlayed(ch) {
+    const P = ch.levelPlayed, L = ch.levels || {};
+    if (!P || typeof P !== "object") return;
+    const ks = Object.keys(P).sort((a, b) => a - b);
+    const i = ks.findIndex((k, j) => j > 0 && P[k] < P[ks[j - 1]]);
+    if (i < 0) return;
+    const pre = P[ks[i - 1]], total = +ch.playedTotal || P[ks[ks.length - 1]];
+    const played = from => Object.entries(ch.days).reduce((s, [k, d]) => s + (k >= from && d && +d.played || 0), 0);
+    const preDay = L[ks[i - 1]] ? localKey(L[ks[i - 1]]) : "";
+    const offset = pre + Math.max(0, Math.min(played("") - total - pre, played(preDay) - total));
+    ch.levelPlayed = { ...P };
+    for (const k of ks.slice(i)) ch.levelPlayed[k] = P[k] + offset;
+    if (ch.playedTotal) ch.playedTotal = total + offset;
+  }
+
   // Combine char docs, month docs and other players' observations into one object per character.
   // A character's own upload always wins; observations only fill days the character's own addon didn't record,
   // and several observers of the same day are combined with max (not sum) so nothing is counted twice.
@@ -61,6 +80,7 @@
       const ch = out[d.char];
       if (ch && d.days) Object.assign(ch.days, d.days);
     }
+    for (const ch of Object.values(out)) fixPlayed(ch);
     const obsBy = {};
     for (const o of Object.values(src.obs || {})) {
       if (!o || !o.char) continue;

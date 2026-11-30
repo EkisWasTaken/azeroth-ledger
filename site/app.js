@@ -484,6 +484,11 @@
     for (const ch of chars) for (const [k, v] of Object.entries(ch[field] || {})) if (typeof v === "number") out[k] = (out[k] || 0) + v;
     return out;
   };
+  // Kills by name are mobs. Uploads before app 1.13.10 also named enemy players and shaman totems there (battlegrounds).
+  const mobKills = chars => {
+    const players = new Set(chars.flatMap(ch => asArr(ch.pvpKills).map(k => k && k.name)));
+    return Object.fromEntries(Object.entries(mergeMaps(chars, "kills")).filter(([m]) => !players.has(m) && !/ Totem( [IVX]+)?$/.test(m)));
+  };
 
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1), 16);
@@ -513,7 +518,7 @@
         // addon 1.7.5 and older could save one death twice, seconds apart (PLAYER_DEAD fired twice)
         deaths: owned.flatMap(ch => ch.deaths.filter((d, i, a) => !d || a.findIndex(o => o && Math.abs(o.t - d.t) < 15) === i).map(d => ({ ...d, _char: ch.name }))),
         spellDmg: mergeMaps(owned, "spellDmg"), casts: mergeMaps(owned, "casts"), heat: mergeMaps(owned, "heat"),
-        zones: mergeMaps(owned, "zones"), healers: mergeMaps(owned, "healers"), kills: mergeMaps(owned, "kills"), duels,
+        zones: mergeMaps(owned, "zones"), healers: mergeMaps(owned, "healers"), kills: mobKills(owned), duels,
         notable: owned.flatMap(ch => (ch.notable || []).filter(Boolean).map(n => ({ ...n, _char: ch.name }))),
         fights: owned.flatMap(ch => asArr(ch.fights).filter(f => f && f.t && f.boss)),
         runs: owned.flatMap(ch => joinRuns(asArr(ch.runs).filter(r => r && r.t && r.inst))),

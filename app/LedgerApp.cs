@@ -26,7 +26,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Azeroth Ledger")]
 [assembly: AssemblyProduct("Azeroth Ledger")]
 [assembly: AssemblyDescription("Uploads FunStats addon stats to the Azeroth Ledger website")]
-[assembly: AssemblyVersion("1.13.9.0")]
+[assembly: AssemblyVersion("1.13.10.0")]
 
 namespace AzerothLedger
 {
@@ -515,12 +515,15 @@ namespace AzerothLedger
             void KillingBlow(Dictionary<string, object> p, Dictionary<string, object> day, string dst, string dstName, long dstFlags, string stamp)
             {
                 pending.Remove(dst);
+                // A player's totem, pet or guardian (player-controlled, 0x100, but no player, 0x400) is no kill: battlegrounds filled the kills with them
+                if ((dstFlags & 0x500) == 0x100) return;
                 double t = Unix(stamp), was;
                 if (lastHit.TryGetValue(dst, out was) && Math.Abs(t - was) < 10) return;
                 lastHit[dst] = t;
                 Bump(day, "kb", 1);
-                Count(Dict(p, "kills"), Who(dst, dstName), 1, 400);
-                if ((dstFlags & 0x400) != 0) Bump(day, "hk", 1);
+                // kills by name are mobs; players go to pvpKills
+                if ((dstFlags & 0x400) == 0) Count(Dict(p, "kills"), Who(dst, dstName), 1, 400);
+                else Bump(day, "hk", 1);
                 if (Enemy(dstFlags)) PvPKill(p, dst, dstName, stamp);
             }
             public string Me;

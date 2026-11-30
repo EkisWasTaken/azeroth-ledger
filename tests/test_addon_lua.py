@@ -268,10 +268,12 @@ class Addon(unittest.TestCase):
         blank = 'function GetRealmName() return "" end; '
         save = ('FunStatsDB = { chars = {'
                 ' ["John Smith-PvE"] = { guid = "Player-1-AAA", realm = "PvE", level = 41, lastSeen = 5, firstSeen = 1,'
+                '   playedTotal = 1000, levelPlayed = { ["41"] = 900 },'
                 '   days = { ["2026-11-20"] = { dmg = 10, gold = 5 } }, kills = { Boar = 2 }, killNames = 1,'
                 '   deaths = { { t = 100 } }, snap = { v = "old", gone = 1 },'
                 '   bosses = { ["9:1"] = { kills = 1, wipes = 1, fast = 50, dps = 10 } }, best = { rollHi = 90, rollLo = 20 } },'
                 ' ["John Smith-"] = { guid = "Player-1-AAA", realm = "", level = 43, lastSeen = 9, firstSeen = 7,'
+                '   playedTotal = 50, levelPlayed = { ["43"] = 40 },'
                 '   days = { ["2026-11-20"] = { dmg = 5, gold = 9 } }, kills = { Boar = 1, Wolf = 1 }, killNames = 2,'
                 '   deaths = { { t = 200 } }, snap = { v = "new" },'
                 '   bosses = { ["9:1"] = { kills = 2, wipes = 0, fast = 40, dps = 8 } }, best = { rollHi = 70, rollLo = 3 } } },'
@@ -288,6 +290,8 @@ class Addon(unittest.TestCase):
         b = c.bosses["9:1"]
         self.assertEqual((b.kills, b.wipes, b.fast, b.dps), (3, 1, 40, 10))
         self.assertEqual((c.best.rollHi, c.best.rollLo), (90, 3))
+        # /played: the copy's counter started at 0, so it adds up and the copy's dings sit after the real record's time
+        self.assertEqual((c.playedTotal, c.levelPlayed["41"], c.levelPlayed["43"]), (1050, 900, 1040))
         self.assertEqual(self.run_lua('FunStatsDB.observed["Anna Berg-PvE"].realm'), "PvE")
         self.assertIsNone(self.run_lua('FunStatsDB.observed["Anna Berg-"]'))
 
@@ -722,13 +726,23 @@ class Addon(unittest.TestCase):
         p = self.char()[1].pvp
         self.assertEqual((p.hk, p.dk), (3, 0))
 
-    BG = ('function GetInstanceInfo() return "Warsong Gulch", "pvp", 0, "" end; bgWinner = nil; '
+    BG = ('bgMap = "Warsong Gulch"; bgIn = true; function GetInstanceInfo() return bgMap, "pvp", 0, "" end; '
+          'function IsInInstance() return bgIn, bgIn and "pvp" or "none" end; bgWinner = nil; '
           'function GetBattlefieldWinner() return bgWinner end; function GetNumBattlefieldScores() return 2 end; '
           'function GetBattlefieldScore(i) return unpack(({ { "Someone-Other", 9, 9, 9, 99, 0 }, '
-          '{ "Oldname", 3, 12, 2, 150, 1 } })[i]) end')
+          '{ "Oldname", 3, 12, 2, 150, 1 } })[i]) end; clock = os.time(); function time() return clock end')
+
+    def bg_leave(self, minutes=10):
+        self.lua.execute(f"clock = clock + {minutes * 60}; bgIn = false; bgWinner = nil")
+        self.fire("ZONE_CHANGED_NEW_AREA")
+
+    def bg_enter(self, name="Warsong Gulch"):
+        self.lua.execute(f"bgMap = {name!r}; bgIn = true")
+        self.fire("ZONE_CHANGED_NEW_AREA")
 
     def test_a_finished_battleground_counts_once(self):
         self.start(CLASSIC + "\n" + self.BG)
+        self.bg_enter()
         self.fire("UPDATE_BATTLEFIELD_SCORE")  # still playing: no winner yet
         self.assertIsNone(self.char()[1].bg["Warsong Gulch"])
         self.lua.execute("bgWinner = 1")  # Alliance, my side in the score
@@ -737,13 +751,43 @@ class Addon(unittest.TestCase):
         b = self.char()[1].bg["Warsong Gulch"]
         self.assertEqual((b.n, b.w, b.l, b.kb, b.hk, b.deaths, b.honor), (1, 1, 0, 3, 12, 2, 150))
         self.assertEqual((self.today("bgs"), self.today("bgWins")), (1, 1))
-        self.lua.execute("bgWinner = nil")  # the next match starts
-        self.fire("UPDATE_BATTLEFIELD_SCORE")
+        self.bg_leave()  # already counted: leaving adds nothing
+        self.fire("UPDATE_BATTLEFIELD_SCORE")  # nor a late scoreboard outside
+        self.assertEqual(self.today("bgs"), 1)
+        self.bg_enter()  # the next match
         self.lua.execute("bgWinner = 0")
         self.fire("UPDATE_BATTLEFIELD_SCORE")
         b = self.char()[1].bg["Warsong Gulch"]
         self.assertEqual((b.n, b.w, b.l, b.kb), (2, 1, 1, 6))
         self.assertEqual((self.today("bgs"), self.today("bgWins")), (2, 1))
+
+    def test_a_battleground_without_a_winner_still_counts_when_left_under_its_own_name(self):
+        # Live: Flexus played Arathi Basin and Warsong for an hour; one game was saved, as "Darkspear Islands"
+        self.start(FOREVER + "\n" + self.BG)
+        self.bg_enter("Arathi Basin")
+        self.bg_leave()  # left early, or this client shows no winner
+        self.bg_enter()
+        self.bg_leave(minutes=0.5)  # a queue popped and left at once: no match
+        self.bg_enter()
+        self.lua.execute("bgMap = 'Darkspear Islands'; bgWinner = 0")  # the scoreboard read after the port out
+        self.fire("UPDATE_BATTLEFIELD_SCORE")
+        bg = self.char()[1].bg
+        self.assertEqual((bg["Arathi Basin"].n, bg["Arathi Basin"].w, bg["Arathi Basin"].l), (1, 0, 0))
+        self.assertEqual((bg["Warsong Gulch"].n, bg["Warsong Gulch"].l), (1, 1))
+        self.assertIsNone(bg["Darkspear Islands"])
+        self.assertEqual(self.today("bgs"), 2)
+
+    def test_kills_by_name_are_mobs_not_players_or_their_totems(self):
+        self.start(CLASSIC)
+        def kill(guid, name, flags):
+            self.lua.execute(f'combatInfo = {{ 0, "PARTY_KILL", false, "Player-1-AAA", "Oldname", 0x511, 0, {guid!r}, {name!r}, {flags}, 0 }}')
+            self.fire("COMBAT_LOG_EVENT_UNFILTERED")
+        kill("Creature-0-1-2-3-4-5", "Mangy Wolf", 0xa48)
+        kill("Player-9-ENEMY", "Gank Alot", 0x548)
+        kill("Creature-0-1-2-3-6-7", "Earthgrab Totem", 0x2148)  # an enemy shaman's totem
+        kills = self.char()[1].kills
+        self.assertEqual((kills["Mangy Wolf"], kills["Gank Alot"], kills["Earthgrab Totem"]), (1, None, None))
+        self.assertEqual((self.today("kb"), self.today("hk")), (2, 1))
 
     def test_secret_or_missing_battleground_scores_count_nothing(self):
         self.start(FOREVER)
@@ -775,6 +819,7 @@ class Addon(unittest.TestCase):
         self.start(CLASSIC + "\n" + self.BG)
         for i in range(7):  # no honor format on this client: the text is kept anyway, to see what the game sends
             self.fire("CHAT_MSG_COMBAT_HONOR_GAIN", f"Someone{i} was slain")
+        self.bg_enter()
         self.lua.execute("bgWinner = 1")
         self.fire("UPDATE_BATTLEFIELD_SCORE")
         c = self.lua.globals().FunStatsDB.check

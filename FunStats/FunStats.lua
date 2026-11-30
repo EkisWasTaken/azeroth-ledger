@@ -12,6 +12,7 @@ local MAX_KILL_NAMES = 400
 local band = bit.band
 local MINE = COMBATLOG_OBJECT_AFFILIATION_MINE or 0x00000001
 local TYPE_PLAYER = COMBATLOG_OBJECT_TYPE_PLAYER or 0x00000400
+local CONTROL_PLAYER = COMBATLOG_OBJECT_CONTROL_PLAYER or 0x00000100
 
 -- WoW Forever (toc 16001) runs the modern client API: these globals moved into namespaces.
 local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
@@ -357,14 +358,37 @@ local function UpdatePvP()
   if next(p) then p.t = time(); C.pvp = p end
 end
 
--- Battlegrounds: read the final scoreboard once per match. The event fires many times, the winner stays set until you leave.
-local bgCounted = false
+-- Battlegrounds: a match starts when we enter a pvp instance (its name read there, not after it ended) and counts
+-- when we leave, won or lost if the final scoreboard showed a winner, else just played (left early, or no scoreboard).
+local function CountBG(m, won)
+  local b = C.bg[m.map] or { n = 0, w = 0, l = 0 }
+  C.bg[m.map] = b
+  b.n = b.n + 1
+  if won == true then b.w = b.w + 1 elseif won == false then b.l = b.l + 1 end
+  Add("bgs")
+  if won then Add("bgWins") end
+  return b
+end
+local function FinishBG()
+  local m = C.bgNow
+  C.bgNow = nil
+  -- a minute at least: a queue popped and left at once isn't a match
+  if m and not m.done and time() - (m.t or 0) >= 60 then CountBG(m) end
+end
+local function OnPvPZone(kind)
+  local name = kind == "pvp" and GetInstanceInfo()
+  if C.bgNow and C.bgNow.map == name then return end
+  FinishBG()
+  if name then C.bgNow = { map = name, t = time() } end
+end
+
+-- The final scoreboard: once per match. The event fires many times, the winner stays set until you leave.
 local function OnBattlefieldScore()
-  if not C then return end
+  local m = C and C.bgNow
+  if not m or m.done then return end
   local winner = PvPNum(PvPCall(GetBattlefieldWinner))
-  if not winner then bgCounted = false; return end
-  if bgCounted then return end
-  bgCounted = true
+  if not winner then return end
+  m.done = true
   local me = UnitName("player")
   local mine, rows = nil, {}
   for i = 1, PvPNum(PvPCall(GetNumBattlefieldScores)) or 0 do
@@ -379,17 +403,10 @@ local function OnBattlefieldScore()
   Check().score = { me = me, winner = winner, rows = rows, found = mine and true or false, t = time() }
   -- Without my row, my side is my faction: 0 is Horde, 1 Alliance, as GetBattlefieldWinner says.
   local side = mine and mine.side or (UnitFactionGroup("player") == "Alliance" and 1 or 0)
-  local won = winner == side
-  local map = GetInstanceInfo() or GetRealZoneText() or "?"
-  local b = C.bg[map] or { n = 0, w = 0, l = 0 }
-  C.bg[map] = b
-  b.n = b.n + 1
-  if won then b.w = b.w + 1 else b.l = b.l + 1 end
+  local b = CountBG(m, winner == side)
   for _, f in ipairs({ "kb", "hk", "deaths", "honor" }) do
     if mine and mine[f] then b[f] = (b[f] or 0) + mine[f] end
   end
-  Add("bgs")
-  if won then Add("bgWins") end
 end
 
 local function UpdateProfile(loggingOut)
@@ -444,6 +461,11 @@ end
 local function Lowest(a, b) return (a and b) and math.min(a, b) or a or b end
 
 local function MergeRecord(into, from)
+  -- /played: the record started later counted from 0, so the counters add up and its dings move up by the other's count
+  local early, late = into, from
+  if (from.firstSeen or 0) < (into.firstSeen or 0) then early, late = from, into end
+  local lateDings, played = {}, (into.playedTotal or 0) + (from.playedTotal or 0)
+  for lvl, p in pairs(late.levelPlayed or {}) do lateDings[lvl] = p + (early.playedTotal or 0) end
   for k, v in pairs(from) do
     local mine = into[k]
     if type(mine) ~= "table" or type(v) ~= "table" then
@@ -472,6 +494,8 @@ local function MergeRecord(into, from)
       end
     else into[k] = v end
   end
+  if played > 0 then into.playedTotal = played end -- observed players have no counter
+  if into.levelPlayed then for lvl, p in pairs(lateDings) do into.levelPlayed[lvl] = p end end
   if into.killNames then
     local n = 0
     for _ in pairs(into.kills or {}) do n = n + 1 end
@@ -919,6 +943,7 @@ end
 
 local function OnZone()
   local inInstance, kind = IsInInstance()
+  OnPvPZone(inInstance and kind)
   local r = C.run
   if inInstance and (kind == "party" or kind == "raid") then
     local name, _, diffID, diffName = GetInstanceInfo()
@@ -1093,8 +1118,10 @@ local function OnCombatLog()
       local missType = sub == "SWING_MISSED" and a12 or a15
       if missType == "RESIST" then Add("resisted") end
     elseif sub == "PARTY_KILL" then
-      RecordKill(dstName)
-      if dstFlags and band(dstFlags, TYPE_PLAYER) ~= 0 then Add("hk") end
+      -- kills by name are mobs: players go to pvpKills, and a player's totem, pet or guardian is no kill at all
+      local player = dstFlags and band(dstFlags, TYPE_PLAYER) ~= 0
+      if player then RecordKill(); Add("hk")
+      elseif not (dstFlags and band(dstFlags, CONTROL_PLAYER) ~= 0) then RecordKill(dstName) end
     end
   end
   if fromMe and (sub == "SPELL_HEAL" or sub == "SPELL_PERIODIC_HEAL") then

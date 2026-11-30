@@ -128,3 +128,15 @@ test("players killed are last hits, kept apart from the game's honorable kills",
     data: { name: "Hero", days: { "2026-11-17": { hk: 4, honorKills: 19 } } } }]);
   assert.deepEqual(ch.days["2026-11-17"], { hk: 4, honorKills: 19 });
 });
+
+test("/played at each ding keeps climbing after 1.13.6 folded a Forever \"Name-\" copy in with its counter at 0", () => {
+  const t = s => Date.parse(s) / 1000;
+  const [ch] = load([{ id: "c:Hero-R", kind: "char", char_key: "Hero-R", updated_at: "2026-11-21T22:00:00Z",
+    data: { name: "Hero", playedTotal: 30000,
+      levels: { 44: t("2026-11-19T18:00:00Z"), 45: t("2026-11-20T16:00:00Z"), 46: t("2026-11-21T10:00:00Z") },
+      levelPlayed: { 44: 326280, 45: 344378, 46: 6281 },
+      days: { "2026-11-19": { played: 340000 }, "2026-11-20": { played: 20000 }, "2026-11-21": { played: 24000 } } } }]);
+  // lost: 384000 played - 30000 counter = 354000, which fits under 344378 + the 44000 played since the 45 ding's day
+  assert.deepEqual(ch.levelPlayed, { 44: 326280, 45: 344378, 46: 360281 });
+  assert.equal(ch.playedTotal, 384000);
+});
