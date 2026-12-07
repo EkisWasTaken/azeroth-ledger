@@ -107,7 +107,7 @@
     "dissolved in slime": "löstes upp i slem", "succumbed to fatigue": "dukade under av utmattning", "was killed by the world itself": "dödades av världen själv",
     "died under mysterious circumstances": "dog under mystiska omständigheter", "died": "dog",
     "was slain by {0}'s {1}": "dödades av {0}s {1}", "was slain by {0}": "dödades av {0}", " in {0}": " i {0}",
-    "{0} damage": "{0} skada", "Quest reward": "Questbelöning", "was rewarded {0}": "belönades med {0}", "Loot": "Loot", "{0} drop": "{0} drop", "{0} drops": "{0} drops", "Runs": "Runs", "Records": "Rekord", "Raids": "Raids", "Raid": "Raid", "Dungeon": "Dungeon",
+    "{0} damage": "{0} skada", "Quest reward": "Questbelöning", "Rolled {0}, lost to {1}": "Slog {0}, förlorade mot {1}", "Won the roll with {0}": "Vann rollen med {0}", "was rewarded {0}": "belönades med {0}", "Loot": "Loot", "{0} drop": "{0} drop", "{0} drops": "{0} drops", "Runs": "Runs", "Records": "Rekord", "Raids": "Raids", "Raid": "Raid", "Dungeon": "Dungeon",
     "Boss damage this run": "Bossdamage den här runnen", "No boss meters for this run.": "Inga bossmätare för den här runnen.",
     "No dungeon runs in this range.": "Inga dungeon runs i perioden.", "Other boss fights": "Andra bossfighter", "outside a recorded run": "utanför en sparad run",
     "open one for its bosses and meters": "öppna en för dess bossar och mätare", "{0} events here": "{0} händelser här", "and {0} more": "och {0} till", "click to zoom in": "klicka för att zooma in", "Talents": "Talanger", "points": "poäng", "{0} of other {1}s take it": "{0} av andra {1}s tar den",
@@ -519,7 +519,9 @@
         deaths: owned.flatMap(ch => ch.deaths.filter((d, i, a) => !d || a.findIndex(o => o && Math.abs(o.t - d.t) < 15) === i).map(d => ({ ...d, _char: ch.name }))),
         spellDmg: mergeMaps(owned, "spellDmg"), casts: mergeMaps(owned, "casts"), heat: mergeMaps(owned, "heat"),
         zones: mergeMaps(owned, "zones"), healers: mergeMaps(owned, "healers"), kills: mobKills(owned), duels,
-        notable: owned.flatMap(ch => (ch.notable || []).filter(Boolean).map(n => ({ ...n, _char: ch.name }))),
+        // A drop the character rolled on and someone else won (n.lost names the winner) shows in loot lists, but isn't theirs.
+        notable: owned.flatMap(ch => (ch.notable || []).filter(n => n && !n.lost).map(n => ({ ...n, _char: ch.name }))),
+        lostRolls: owned.flatMap(ch => (ch.notable || []).filter(n => n && n.lost).map(n => ({ ...n, _char: ch.name }))),
         fights: owned.flatMap(ch => asArr(ch.fights).filter(f => f && f.t && f.boss)),
         runs: owned.flatMap(ch => joinRuns(asArr(ch.runs).filter(r => r && r.t && r.inst))),
         bosses: owned.flatMap(ch => Object.values(ch.bosses && typeof ch.bosses === "object" ? ch.bosses : {}).filter(b => b && b.n)),
@@ -2630,7 +2632,7 @@
     const art = journalArt("inst", g.inst);
     const into = f => "+" + clock(Math.max(0, f.t - g.t));
     const loot = g.loot.length ? `<span class="lh">${tr("Loot")}</span><div class="runloot">${g.loot.map(({ n, p }) =>
-      `<div>${itemHTML(n)} <span class="muted">→</span> ${p.name === n._char || !n._char ? nameHTML(p) : `<b>${esc(n._char)}</b>`}</div>`).join("")}</div>` : "";
+      `<div>${itemHTML(n)} <span class="muted">→</span> ${p.name === n._char || !n._char ? nameHTML(p) : `<b>${esc(n._char)}</b>`}${rollTag(n)}</div>`).join("")}</div>` : "";
     return `<details class="fight run${art ? " has-art" : ""}"${art ? ` style="--art:url('${art}')"` : ""}><summary><span class="res">${esc(g.lvl ? tr("Lvl {0}", g.lvl) : tr(g.raid ? "Raid" : "Dungeon"))}</span><span class="boss">${label(g)}</span><span class="when">${esc(start)}</span>
         <span class="sub">${bits.join(" · ")} · ${groupNames(g, people)}</span></summary>
       <div class="runbody">${loot}${g.fights.length ? g.fights.slice().sort((a, b) => a.t - b.t).map(f => fightHTML(f, "", into(f), people)).join("")
@@ -2716,7 +2718,7 @@
       // What Ledger characters looted in the run: rare (blue) and better in dungeons, epic and better in raids.
       // shortcut: only Ledger characters' own loot is known, other group members' drops aren't recorded.
       const until = g.t + (g.dur || 0) + 120;
-      g.loot = people.flatMap(p => p.notable.filter(n => n.inst === g.inst && n.t >= g.t - 60 && n.t <= until && n.q >= (g.raid ? 4 : 3)).map(n => ({ n, p })))
+      g.loot = people.flatMap(p => [...p.notable, ...p.lostRolls].filter(n => n.inst === g.inst && n.t >= g.t - 60 && n.t <= until && n.q >= (g.raid ? 4 : 3)).map(n => ({ n, p })))
         .sort((a, b) => b.n.q - a.n.q || a.n.t - b.n.t);
     }
     const loose = fights.filter(f => !used.has(f));
@@ -2860,7 +2862,7 @@
     } : null);
 
     const feed = [];
-    people.forEach(p => p.notable.forEach(n => { if (n.t && inRange(localKey(n.t)) && n.q >= 3) feed.push({ p, n }); }));
+    people.forEach(p => [...p.notable, ...p.lostRolls].forEach(n => { if (n.t && inRange(localKey(n.t)) && n.q >= 3) feed.push({ p, n }); }));
     feed.sort((a, b) => b.n.t - a.n.t);
     const worn = new Map(people.map(p => [p, wornIds(p)]));
     $("lootFeed").innerHTML = feed.slice(0, 24).map(({ p, n }) => lootCard(n, nameHTML(p), worn.get(p).has(n.id))).join("")
@@ -3135,7 +3137,9 @@
   // A world drop is bind-on-equip and looted outside an instance. Addons before 1.7.4 also marked quest rewards
   // (soulbound, handed over) as world drops; those now show nothing, and new ones show as quest rewards.
   const worldDrop = n => n.world && n.boe;
-  const dropTags = n => (worldDrop(n) ? `<span class="dtag world">${tr("World drop")}</span>` : "") + (n.quest ? `<span class="dtag quest">${tr("Quest reward")}</span>` : "") + (n.inst ? `<span class="dtag inst">${esc(n.inst)}</span>` : "") + (n.boe ? `<span class="dtag boe">${tr("BoE")}</span>` : "");
+  const rollTag = n => n.lost ? `<span class="dtag lost">${tr("Rolled {0}, lost to {1}", n.roll || "?", esc(n.lost))}</span>`
+    : n.roll ? `<span class="dtag won">${tr("Won the roll with {0}", n.roll)}</span>` : "";
+  const dropTags = n => rollTag(n) + (worldDrop(n) ? `<span class="dtag world">${tr("World drop")}</span>` : "") + (n.quest ? `<span class="dtag quest">${tr("Quest reward")}</span>` : "") + (n.inst ? `<span class="dtag inst">${esc(n.inst)}</span>` : "") + (n.boe ? `<span class="dtag boe">${tr("BoE")}</span>` : "");
   const dropRank = n => n.q * 10 + (n.world && n.boe ? 5 : n.boe ? 2 : 0);
   // A drop as a loot-window card: the icon in a quality frame (Wowhead fills it in), the name, who got it where and when.
   const lootCard = (n, who, worn) => `<div class="lcard qb${n.q}"><span class="lic" aria-hidden="true"></span><div class="lbody">
@@ -3537,7 +3541,7 @@
     $("pZones").innerHTML = zs.map(([z, v]) => `<div class="hbar acc" data-tip="${esc(z)}|${dur(v)}"><span>${esc(z)}</span><span class="track"><span class="fill" style="display:block;width:${(v / zMax) * 100}%"></span></span><span class="num">${dec(v / 3600, 1)} h</span></div>`).join("")
       || `<p class="empty">${tr("Zones appear once {0} has played with the addon.", esc(p.name))}</p>`;
     $("pGold").innerHTML = goldSourcesHTML(s) || `<p class="empty">${tr("Spending by vendor, auction house, trades and more shows up after {0} plays with FunStats 1.9.", esc(p.name))}</p>`;
-    const loot = p.notable.filter(n => n.q >= 3).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 30);
+    const loot = [...p.notable, ...p.lostRolls].filter(n => n.q >= 3).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 30);
     const worn = wornIds(p);
     const lootLine = n => lootCard(n, n._char && n._char !== p.name ? esc(n._char) : "", worn.has(n.id));
     $("pLoot").innerHTML = loot.length ? `<div class="lcards">${loot.map(lootLine).join("")}</div>` : `<p class="empty">${tr("No rare drops yet.")}</p>`;

@@ -1427,21 +1427,108 @@ local function OnLevelUp(level)
 end
 
 -- quest: the item was handed to me ("You receive item:", quest rewards), not looted, so it isn't a world drop.
-local function RecordLoot(link, quest)
+-- roll: my Need or Greed roll when a group loot roll decided it; lostTo: who won it instead, so it isn't mine.
+local function RecordLoot(link, quest, roll, lostTo)
   local q = ItemQuality(link)
-  Add("q" .. q)
+  if lostTo and q < 3 then return end
+  if not lostTo then Add("q" .. q) end
   if q >= 3 then
     local spot = Spot()
     local bindType = select(14, GetItemInfo(link)) -- 2 = binds when equipped; nil while the item isn't cached yet
     local inInstance = IsInInstance()
     PushCapped(C.notable, { t = time(), q = q, item = link:match("%[(.-)%]"), id = tonumber(link:match("item:(%d+)")),
       boe = bindType == 2 or nil, quest = quest or nil, world = not (inInstance or quest) or nil,
-      inst = inInstance and (GetInstanceInfo()) or nil,
+      inst = inInstance and (GetInstanceInfo()) or nil, roll = roll, lost = lostTo,
       zone = spot.zone, cont = spot.cont, cx = spot.cx, cy = spot.cy }, MAX_NOTABLE)
   end
 end
 
+local function CountRoll(roll)
+  Add("rolls")
+  Add("rollSum", roll)
+  if roll == 100 then Add("roll100") end
+  if roll == 1 then Add("roll1") end
+  C.best.rollHi = math.max(C.best.rollHi or 0, roll)
+  C.best.rollLo = math.min(C.best.rollLo or 101, roll)
+end
+
+-- Group loot rolls, read from the loot chat lines (readable in dungeons too, unless the game hides them).
+-- Forever starts these lines with a loot history link, "|HlootHistory:%d|h[Loot]|h: ", one argument more in front.
+local function RollPattern(fmt)
+  if type(fmt) ~= "string" then return nil end
+  local shift = 0
+  local pre = fmt:match("^|HlootHistory:.-|h.-|h:?%s*")
+  if pre then fmt, shift = fmt:sub(#pre + 1), 1 end
+  local order, n = {}, 0
+  fmt = fmt:gsub("%%(%d)%$([sd])", function(i, k) return "\1" .. (tonumber(i) - shift) .. k end)
+  fmt = fmt:gsub("%%([sd])", function(k) n = n + 1; return "\1" .. n .. k end)
+  local p = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+  p = p:gsub("\1(%d)([sd])", function(i, k) order[#order + 1] = tonumber(i); return k == "d" and "(%d+)" or "(.+)" end)
+  return "^" .. p .. "$", order
+end
+
+-- Which argument is the roll, the item and the player. Order matters: longer texts before the ones they contain.
+local ROLL_LINES = {}
+for _, r in ipairs({
+  { "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", roll = 1, item = 2, name = 3 },
+  { "LOOT_ROLL_ROLLED_NEED", roll = 1, item = 2, name = 3 },
+  { "LOOT_ROLL_ROLLED_GREED", roll = 1, item = 2, name = 3 },
+  { "LOOT_ROLL_ROLLED_DE", roll = 1, item = 2, name = 3 },
+  { "LOOT_ROLL_LOST_ROLL", roll = 2, item = 3, me = true },
+  { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", won = true, roll = 1, item = 2, me = true },
+  { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED_OFF_SPEC", won = true, roll = 1, item = 2, me = true },
+  { "LOOT_ROLL_YOU_WON_NO_SPAM_GREED", won = true, roll = 1, item = 2, me = true },
+  { "LOOT_ROLL_YOU_WON_NO_SPAM_DE", won = true, roll = 1, item = 2, me = true },
+  { "LOOT_ROLL_WON_NO_SPAM_NEED", won = true, name = 1, roll = 2, item = 3 },
+  { "LOOT_ROLL_WON_NO_SPAM_NEED_OFF_SPEC", won = true, name = 1, roll = 2, item = 3 },
+  { "LOOT_ROLL_WON_NO_SPAM_GREED", won = true, name = 1, roll = 2, item = 3 },
+  { "LOOT_ROLL_WON_NO_SPAM_DE", won = true, name = 1, roll = 2, item = 3 },
+  { "LOOT_ROLL_YOU_WON", won = true, item = 1, me = true },
+  { "LOOT_ROLL_WON", won = true, name = 1, item = 2 },
+}) do
+  r.pat, r.order = RollPattern(_G[r[1]])
+  if r.pat then ROLL_LINES[#ROLL_LINES + 1] = r end
+end
+
+local myRoll = {}      -- item link -> my roll for it, until its winner is known
+local rollStarted = {} -- item link -> when a group loot roll for it started: its winner line records it, not the loot
+local function Rolled(link) return rollStarted[link] and GetTime() - rollStarted[link] < 600 end
+
+local function OnStartLootRoll(rollID)
+  local link = GetLootRollItemLink and GetLootRollItemLink(rollID)
+  if type(link) == "string" and not (issecretvalue and issecretvalue(link)) then rollStarted[link] = GetTime() end
+end
+
+-- True when the line was about a loot roll. Counts my roll, and records the item once its winner is known:
+-- mine when I won, a lost roll when I rolled Need or Greed and someone else won.
+-- shortcut: a winner line the game hides (in combat) loses that item; upgrade to C_LootHistory if that shows up often.
+local function OnRollLine(msg)
+  -- The history tag gone, player links and coloured names as plain text; item links stay.
+  msg = msg:gsub("|HlootHistory:[^|]*|h.-|h:?%s*", ""):gsub("|Hplayer:[^|]*|h%[?([^%]|]*)%]?|h", "%1")
+    :gsub("|c%x%x%x%x%x%x%x%x([^|]*)|r", "%1"):gsub("|cn[^:|]*:([^|]*)|r", "%1")
+  for _, r in ipairs(ROLL_LINES) do
+    local caps = { msg:match(r.pat) }
+    if caps[1] then
+      local a = {}
+      for j, i in ipairs(r.order) do a[i] = caps[j] end
+      local link, roll = a[r.item], tonumber(r.roll and a[r.roll])
+      if link and link:find("|Hitem:") then
+        local mine = r.me or IsMe(a[r.name])
+        if mine and roll and not myRoll[link] then myRoll[link] = roll; CountRoll(roll) end
+        if r.won then
+          if mine then RecordLoot(link, nil, myRoll[link])
+          elseif myRoll[link] then RecordLoot(link, nil, myRoll[link], a[r.name]) end
+          myRoll[link] = nil
+        end
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function OnLoot(msg)
+  if OnRollLine(msg) then return end
   if DM and IsInInstance() then return end -- counted from the loot window there, see below
   -- Mail, trades and shops also say "You receive item:": handed over or bought, not dropped.
   local src = MoneySource()
@@ -1449,11 +1536,11 @@ local function OnLoot(msg)
   local link = msg:match(LOOT_SELF_MULTI) or msg:match(LOOT_SELF)
   local pushed = not link and ((LOOT_PUSHED_MULTI and msg:match(LOOT_PUSHED_MULTI)) or (LOOT_PUSHED and msg:match(LOOT_PUSHED)))
   link = link or pushed
-  if link and link:find("|Hitem:") then RecordLoot(link, pushed and true) end
+  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link, pushed and true) end
 end
 
 -- Forever hides chat from addons inside instances, so what I take from the loot window is counted instead.
--- shortcut: items won by group loot rolls never pass through my loot window and go uncounted; upgrade if the first dungeons show they matter.
+-- Not items under a group loot roll: their slot clears for everyone in the group when the roll ends, winner or not.
 local lootWindow = {}
 
 local function OnLootReady()
@@ -1468,7 +1555,7 @@ end
 local function OnLootSlotCleared(slot)
   local link = lootWindow[slot]
   lootWindow[slot] = nil
-  if link and link:find("|Hitem:") then RecordLoot(link) end
+  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link) end
 end
 
 -- Patterns for strings with numbered arguments, like "%1$s has defeated %2$s in a duel".
@@ -1521,12 +1608,7 @@ local function OnSystem(msg)
   if not IsMe(who) then return end
   roll, lo, hi = tonumber(roll), tonumber(lo), tonumber(hi)
   if lo ~= 1 or hi ~= 100 then return end
-  Add("rolls")
-  Add("rollSum", roll)
-  if roll == 100 then Add("roll100") end
-  if roll == 1 then Add("roll1") end
-  C.best.rollHi = math.max(C.best.rollHi or 0, roll)
-  C.best.rollLo = math.min(C.best.rollLo or 101, roll)
+  CountRoll(roll)
 end
 
 local WORDS = {
@@ -1751,6 +1833,7 @@ end
 handlers.PLAYER_XP_UPDATE = OnXP
 handlers.PLAYER_LEVEL_UP = OnLevelUp
 handlers.CHAT_MSG_LOOT = OnLoot
+handlers.START_LOOT_ROLL = OnStartLootRoll
 handlers.CHAT_MSG_SYSTEM = OnSystem
 handlers.ZONE_CHANGED_NEW_AREA = OnZone
 handlers.PLAYER_ENTERING_WORLD = OnZone

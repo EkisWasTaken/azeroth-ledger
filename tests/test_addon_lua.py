@@ -51,6 +51,14 @@ LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
 LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
 LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d."
 RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
+LOOT_ROLL_ROLLED_NEED = "|HlootHistory:%d|h[Loot]|h: Need Roll - %d for %s by %s"
+LOOT_ROLL_ROLLED_GREED = "|HlootHistory:%d|h[Loot]|h: Greed Roll - %d for %s by %s"
+LOOT_ROLL_WON = "|HlootHistory:%d|h[Loot]|h: %s won: %s"
+LOOT_ROLL_YOU_WON = "|HlootHistory:%d|h[Loot]|h: You won: %s"
+LOOT_ROLL_WON_NO_SPAM_NEED = "|HlootHistory:%d|h[Loot]|h: %s (Need - %d) Won: %s"
+LOOT_ROLL_YOU_WON_NO_SPAM_GREED = "|HlootHistory:%d|h[Loot]|h: You (Greed - %d) Won: %s"
+rollLinks = {}
+function GetLootRollItemLink(id) return rollLinks[id] end
 DUEL_WINNER_KNOCKOUT = "%1$s has defeated %2$s in a duel"
 DUEL_WINNER_RETREAT = "%2$s has fled from %1$s in a duel"
 INSTANCE_RESET_SUCCESS = "%s has been reset."
@@ -608,6 +616,53 @@ class Addon(unittest.TestCase):
         self.fire("LOOT_SLOT_CLEARED", 1)
         self.fire("LOOT_SLOT_CLEARED", 1)
         self.assertEqual(self.today("q3"), 1)
+
+    def roll_starts(self, link=HELM):
+        self.lua.execute(f"rollLinks[7] = {link!r}")
+        self.fire("START_LOOT_ROLL", 7)
+
+    def test_an_item_someone_else_won_by_roll_is_not_mine(self):
+        # Its loot window slot clears for the whole group when the roll ends: that used to count it for everyone.
+        self.start(FOREVER)
+        self.lua.execute(f"inInstance = true; lootSlots = {{ {HELM!r} }}")
+        self.fire("LOOT_READY")
+        self.roll_starts()
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: Need Roll - 42 for {HELM} by John Smith")
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: Need Roll - 87 for {HELM} by |Hplayer:Ann Lee|h[Ann Lee]|h")
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: |Hplayer:Ann Lee|h[Ann Lee]|h won: {HELM}")
+        self.fire("LOOT_SLOT_CLEARED", 1)
+        self.assertEqual(self.today("q3"), 0)
+        n = self.char()[1].notable[1]
+        self.assertEqual((n.lost, n.roll, n.inst), ("Ann Lee", 42, "Deadmines"))
+        self.assertEqual((self.today("rolls"), self.today("rollSum")), (1, 42))
+
+    def test_an_item_i_won_by_roll_counts_once(self):
+        self.start(FOREVER)
+        self.lua.execute("inInstance = true")
+        self.roll_starts()
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: Greed Roll - 100 for {HELM} by John Smith")
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: You won: {HELM}")
+        self.fire("CHAT_MSG_LOOT", f"You receive loot: {HELM}.")
+        self.assertEqual(self.today("q3"), 1)
+        n = self.char()[1].notable[1]
+        self.assertEqual((n.lost, n.roll), (None, 100))
+        self.assertEqual((self.today("rolls"), self.today("roll100")), (1, 1))
+
+    def test_a_roll_won_outside_instances_is_not_counted_again_by_its_loot_line(self):
+        self.start(FOREVER)
+        self.roll_starts()
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: You (Greed - 61) Won: {HELM}")
+        self.fire("CHAT_MSG_LOOT", f"You receive loot: {HELM}.")
+        self.assertEqual(self.today("q3"), 1)
+        self.assertEqual(self.char()[1].notable[1].roll, 61)
+        self.assertEqual(self.today("rolls"), 1)
+
+    def test_an_item_i_passed_on_is_not_recorded(self):
+        self.start(FOREVER)
+        self.roll_starts()
+        self.fire("CHAT_MSG_LOOT", f"|HlootHistory:3|h[Loot]|h: Ann Lee (Need - 90) Won: {HELM}")
+        self.assertEqual(len(self.char()[1].notable), 0)
+        self.assertEqual(self.today("rolls"), 0)
 
     def test_secret_chat_is_skipped(self):
         self.start(FOREVER)
