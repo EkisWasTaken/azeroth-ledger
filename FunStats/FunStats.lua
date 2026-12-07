@@ -631,9 +631,12 @@ local function InitCharacter()
     C.spellsChecked = true
   end
   -- FunStats 1.13.10 and older counted group loot rolls lost to someone else as won: drop the ones players reported,
-  -- with the epic they added to the day.
-  if not C.lostRollsCleaned then
-    local wrong = { ["2291:1796319054"] = true, ["12717:1796571611"] = true } -- Kang the Decapitator, Plans: Lionheart Helm
+  -- with the rare or epic they added to the day. 2: the rares were added in 1.13.13, so it runs again (removing is safe twice).
+  if C.lostRollsCleaned ~= 2 then
+    local wrong = {
+      ["2291:1796319054"] = true, ["12717:1796571611"] = true, -- Kang the Decapitator, Plans: Lionheart Helm
+      ["16703:1796425137"] = true, ["16718:1796589404"] = true, -- Dreadmist Bracers (Legolars), Wildheart Spaulders (Flexus)
+    }
     local kept = {}
     for _, n in ipairs(C.notable) do
       if type(n) == "table" and wrong[tostring(n.id) .. ":" .. tostring(n.t)] then
@@ -644,7 +647,7 @@ local function InitCharacter()
         kept[#kept + 1] = n
       end
     end
-    C.notable, C.lostRollsCleaned = kept, true
+    C.notable, C.lostRollsCleaned = kept, 2
   end
   -- Deaths saved before continent positions existed get them now.
   for _, d in ipairs(C.deaths) do

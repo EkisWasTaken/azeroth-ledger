@@ -678,6 +678,15 @@ class Addon(unittest.TestCase):
         self.assertEqual(c.notable[1].t, 1796571700)
         self.assertEqual(c.days["2026-12-06"].q4, 1)
 
+    def test_lost_rolls_are_cleaned_again_after_the_first_cleanup(self):
+        self.start(FOREVER)
+        key = next(iter(self.lua.eval("FunStatsDB.chars").keys()))
+        self.lua.execute(
+            f'local C = FunStatsDB.chars[{key!r}]; C.lostRollsCleaned = true; '  # 1.13.12 already ran
+            'C.notable = { { t = 1796589404, q = 3, id = 16718, item = "Wildheart Spaulders" } }')
+        self.fire("PLAYER_LOGIN")
+        self.assertEqual(len(self.lua.eval(f"FunStatsDB.chars[{key!r}]").notable), 0)
+
     def test_secret_chat_is_skipped(self):
         self.start(FOREVER)
         self.lua.execute('fire("CHAT_MSG_LOOT", secretMark)')
