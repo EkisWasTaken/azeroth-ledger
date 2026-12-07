@@ -664,6 +664,20 @@ class Addon(unittest.TestCase):
         self.assertEqual(len(self.char()[1].notable), 0)
         self.assertEqual(self.today("rolls"), 0)
 
+    def test_reported_lost_rolls_are_dropped_once_with_their_day_count(self):
+        self.start(FOREVER)
+        key = next(iter(self.lua.eval("FunStatsDB.chars").keys()))
+        self.lua.execute(
+            f'local C = FunStatsDB.chars[{key!r}]; C.lostRollsCleaned = nil; C.days["2026-12-06"] = {{ q4 = 2 }}; '
+            'C.notable = { { t = 1796571611, q = 4, id = 12717, item = "Plans: Lionheart Helm" }, '
+            '{ t = 1796571700, q = 4, id = 12717, item = "Plans: Lionheart Helm" } }')
+        self.fire("PLAYER_LOGIN")
+        self.fire("PLAYER_LOGIN")  # once only
+        c = self.lua.eval(f"FunStatsDB.chars[{key!r}]")
+        self.assertEqual(len(c.notable), 1)
+        self.assertEqual(c.notable[1].t, 1796571700)
+        self.assertEqual(c.days["2026-12-06"].q4, 1)
+
     def test_secret_chat_is_skipped(self):
         self.start(FOREVER)
         self.lua.execute('fire("CHAT_MSG_LOOT", secretMark)')

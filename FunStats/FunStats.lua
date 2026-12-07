@@ -630,6 +630,22 @@ local function InitCharacter()
     if spells > total * 1.1 + 1000 then wipe(C.spellDmg) end
     C.spellsChecked = true
   end
+  -- FunStats 1.13.10 and older counted group loot rolls lost to someone else as won: drop the ones players reported,
+  -- with the epic they added to the day.
+  if not C.lostRollsCleaned then
+    local wrong = { ["2291:1796319054"] = true, ["12717:1796571611"] = true } -- Kang the Decapitator, Plans: Lionheart Helm
+    local kept = {}
+    for _, n in ipairs(C.notable) do
+      if type(n) == "table" and wrong[tostring(n.id) .. ":" .. tostring(n.t)] then
+        local day = C.days[date("%Y-%m-%d", n.t)]
+        local f = "q" .. (n.q or 0)
+        if day and day[f] then day[f] = day[f] > 1 and day[f] - 1 or nil end
+      else
+        kept[#kept + 1] = n
+      end
+    end
+    C.notable, C.lostRollsCleaned = kept, true
+  end
   -- Deaths saved before continent positions existed get them now.
   for _, d in ipairs(C.deaths) do
     if type(d) == "table" and d.map and d.x and not d.cx then d.cont, d.cx, d.cy = OnContinent(d.map, d.x, d.y) end
