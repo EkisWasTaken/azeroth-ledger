@@ -255,7 +255,7 @@
     "{0}'s pages": "{0}s sidor", "Change realm": "Byt realm",
     "Map of {0}": "Karta över {0}", "Map art © Blizzard Entertainment.": "Kartbilder © Blizzard Entertainment.",
     "Atlas": "Atlas", "Loot & Gold": "Loot & guld",
-    "Character of the week": "Veckans karaktär", "Whole run": "Hela runnet", "Bosses": "Bossar", "Close": "Stäng", "Show all {0} runs": "Visa alla {0} runs", "Nothing rare or better dropped for us.": "Inget rare eller bättre droppade för oss.", "Other blues": "Övriga blåa", "No boss fights recorded in this run.": "Inga bossfighter sparade i det här runnet.", "click one for the whole run": "klicka för hela runnet", "Raid boss kills": "Raidbossar dödade", "Epics looted": "Epics lootade", "Gold earned": "Guld tjänat", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
+    "Character of the week": "Veckans karaktär", "Whole run": "Hela runnet", "Farm": "Farm", "Solo run: only this character in every boss fight": "Solorun: bara den här karaktären i varje bossfight", "Bosses {0} · between bosses {1}": "Bossar {0} · mellan bossar {1}", "Fastest of {0} clears": "Snabbast av {0} clears", "#{0} of {1} clears · {2} behind the best": "#{0} av {1} clears · {2} efter bästa", "during {0}": "under {0}", "on trash": "på trash", "Bosses": "Bossar", "Close": "Stäng", "Show all {0} runs": "Visa alla {0} runs", "Nothing rare or better dropped for us.": "Inget rare eller bättre droppade för oss.", "Other blues": "Övriga blåa", "No boss fights recorded in this run.": "Inga bossfighter sparade i det här runnet.", "click one for the whole run": "klicka för hela runnet", "Raid boss kills": "Raidbossar dödade", "Epics looted": "Epics lootade", "Gold earned": "Guld tjänat", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
     "Gold before max level": "Guld innan maxnivå", "looted and spent while levelling": "lootat och spenderat under levlingen",
     "Reached {0} on {1}": "Nådde {0} den {1}", "Still levelling": "Levlar fortfarande", "Back to {0}": "Tillbaka till {0}",
     "Click a zone to open its map. Scroll to zoom, drag to move, right-click to go back.": "Klicka på en zon för att öppna dess karta. Scrolla för att zooma, dra för att flytta, högerklicka för att gå tillbaka.",
@@ -2644,7 +2644,7 @@
     if (drops) bits.push(tr(drops === 1 ? "{0} drop" : "{0} drops", drops));
     return bits;
   }
-  const runBadge = g => esc(g.lvl ? tr("Lvl {0}", g.lvl) : tr(g.raid ? "Raid" : "Dungeon"));
+  const runBadge = g => esc(g.lvl ? tr("Lvl {0}", g.lvl) : tr(g.raid ? "Raid" : "Dungeon")) + (g.farm ? `</span><span class="res farm" title="${esc(tr("Solo run: only this character in every boss fight"))}">${tr("Farm")}` : "");
   function runHTML(g, i, label, people) {
     const art = journalArt("inst", g.inst);
     return `<button type="button" class="runrow${art ? " has-art" : ""}" data-run="${i}"${art ? ` style="--art:url('${art}')"` : ""}><span class="res">${runBadge(g)}</span><span class="boss">${label(g)}</span><span class="when">${esc(runStart(g))}</span>
@@ -2661,19 +2661,46 @@
     g.fights.forEach(x => Object.values(x.who).forEach(w => { const t = total[w.n] ||= { n: w.n, c: w.c, d: 0, h: 0 }; t.d += w.d; t.h += w.h; }));
     const art = journalArt("inst", g.inst);
     const bossRow = (x, k) => { const top = ledgerFirst(Object.values(x.who).filter(w => w.d > 0), w => w.d)[0];
-      return `<button type="button" class="rs-boss${k === pick ? " on" : ""}" data-pick="${k}"><span class="res${x.ok ? "" : " wipe"}">${tr(x.ok ? "Kill" : "Wipe")}</span>
-        <span class="boss">${bossPic(x.boss)}${esc(x.boss)}</span><span class="when">+${clock(Math.max(0, x.t - g.t))}</span>
-        <span class="sub">${[clock(x.dur), x.deaths ? tr(x.deaths === 1 ? "{0} death" : "{0} deaths", x.deaths) : "", top ? esc(top.n) : ""].filter(Boolean).join(" · ")}</span></button>`; };
+      // one line each, so a 15-boss raid still fits: fight length on the row, the rest in its tip and its meter
+      const tip = [`+${clock(Math.max(0, x.t - g.t))}`, x.deaths ? tr(x.deaths === 1 ? "{0} death" : "{0} deaths", x.deaths) : "", top ? tr("top damage: {0}", top.n) : ""].filter(Boolean).join(" · ");
+      return `<button type="button" class="rs-boss${k === pick ? " on" : ""}" data-pick="${k}" title="${esc(tip)}"><span class="res${x.ok ? "" : " wipe"}">${tr(x.ok ? "Kill" : "Wipe")}</span>
+        <span class="boss">${bossPic(x.boss)}${esc(x.boss)}</span><span class="when">${clock(x.dur)}${x.deaths ? ` <span class="rs-skull" aria-label="${esc(tr(x.deaths === 1 ? "{0} death" : "{0} deaths", x.deaths))}">✝${x.deaths > 1 ? x.deaths : ""}</span>` : ""}</span></button>`; };
     const loot = g.loot.map(({ n, p, worn }) => lootCard({ ...n, inst: null }, nameHTML(p), worn)).join("");
+    // Deaths of the group's Ledger characters in this dungeon while the run lasted, and the boss up at the time.
+    const until = g.t + (g.dur || 0) + 120;
+    const during = d => fights.find(x => d.t >= x.t - 2 && d.t <= x.t + (+x.dur || 0) + 5);
+    const deaths = g.people.flatMap(p => p.deaths.filter(d => d && d.inst === g.inst && d.t >= g.t - 60 && d.t <= until).map(d => ({ p, d })))
+      .sort((a, b) => a.d.t - b.d.t);
+    // The timeline: from entering to leaving, the boss pulls as blocks (kill or wipe), the gaps between them trash,
+    // and a mark for each death. Every position is a share of the run's length.
+    const span = Math.max(1, +g.dur || 0, ...fights.map(x => x.t + (+x.dur || 0) - g.t), ...deaths.map(x => x.d.t - g.t));
+    const at = t => Math.min(100, Math.max(0, (t - g.t) / span * 100));
+    const bossTime = fights.reduce((a, x) => a + (+x.dur || 0), 0);
+    const timeline = fights.length || deaths.length ? `<div class="rs-time">
+        <div class="rs-track">${fights.map((x, k) => `<button type="button" class="rs-pull${x.ok ? "" : " wipe"}${k === pick ? " on" : ""}" data-pick="${k}" style="left:${at(x.t)}%;width:max(4px,${at(x.t + (+x.dur || 0)) - at(x.t)}%)" title="${esc(x.boss)} · ${tr(x.ok ? "Kill" : "Wipe")} · +${clock(Math.max(0, x.t - g.t))} · ${clock(x.dur)}"></button>`).join("")}
+          ${deaths.map(({ p, d }) => `<span class="rs-dead" style="left:${at(d.t)}%" title="${esc(p.name)} · +${clock(Math.max(0, d.t - g.t))}${d.by ? " · " + esc(d.by) : ""}"></span>`).join("")}</div>
+        <div class="rs-scale"><span>0:00</span><span>${tr("Bosses {0} · between bosses {1}", clock(bossTime), clock(Math.max(0, span - bossTime)))}</span><span>${clock(span)}</span></div></div>` : "";
+    // Against the fastest full clear of this dungeon among the runs on the page.
+    const clears = runSheet.list.filter(x => x.inst === g.inst && (x.d || 0) === (g.d || 0) && x.bosses === g.bosses && g.bosses > 0 && x.dur > 0).sort((a, b) => a.dur - b.dur);
+    const rank = clears.indexOf(g), best = clears[0];
+    const pace = rank < 0 || clears.length < 2 ? ""
+      : rank === 0 ? `<span class="rs-pace best">${tr("Fastest of {0} clears", clears.length)}</span>`
+      : `<span class="rs-pace">${tr("#{0} of {1} clears · {2} behind the best", rank + 1, clears.length, clock(g.dur - best.dur))}</span>`;
+    const deathRow = ({ p, d }) => { const f = during(d);
+      return `<div class="rs-death"><span class="when">+${clock(Math.max(0, d.t - g.t))}</span><span>${nameHTML(p)} ${d.by ? tr("killed by {0}", `<b>${esc(d.by)}</b>`) : tr("died")}${d.spell && d.spell !== "Melee" ? ` <span class="muted">(${esc(d.spell)}${d.amt ? ", " + tr("{0} damage", num(d.amt)) : ""})</span>` : d.amt ? ` <span class="muted">(${tr("{0} damage", num(d.amt))})</span>` : ""}
+        <small class="muted">${f ? tr("during {0}", esc(f.boss)) : tr("on trash")}</small></span></div>`; };
     dlg.innerHTML = `<div class="rs-head${art ? " has-art" : ""}"${art ? ` style="--art:url('${art}')"` : ""}>
         <div><span class="res">${runBadge(g)}</span><h2>${runSheet.label(g)}</h2>
-        <p>${esc(runStart(g))} · ${runBits(g).join(" · ")}</p><p class="rs-group">${groupNames(g, people)}</p></div>
+        <p>${esc(runStart(g))} · ${runBits(g).join(" · ")} ${pace}</p><p class="rs-group">${groupNames(g, people)}</p></div>
         <button type="button" class="rs-close" aria-label="${tr("Close")}">✕</button></div>
-      <div class="rs-body">
-        <section><h3>${tr("Bosses")}</h3>${fights.length ? `<button type="button" class="rs-boss rs-all${pick == null ? " on" : ""}" data-pick=""><span class="boss">${tr("Whole run")}</span></button>${fights.map(bossRow).join("")}` : `<p class="empty">${tr("No boss fights recorded in this run.")}</p>`}</section>
-        <section><h3>${f ? `${esc(f.boss)} <span class="muted">${clock(f.dur)}</span>` : tr("Boss damage this run")}</h3>${fights.length ? meterHTML(Object.values(f ? f.who : total), f ? f.dur : 0, people) : `<p class="empty">${tr("No boss meters for this run.")}</p>`}</section>
-        <section><h3>${tr("Loot")}</h3>${loot ? `<div class="lcards one">${loot}</div>` : g.other.length ? "" : `<p class="empty">${tr("Nothing rare or better dropped for us.")}</p>`}
-          ${g.other.length ? `<h4>${tr("Other blues")}</h4><div class="rs-other">${g.other.map(({ n, p }) => `<div>${itemHTML(n)} <span class="muted">${esc(p.name)}</span></div>`).join("")}</div>` : ""}</section>
+      ${timeline}
+      <div class="rs-body${fights.length > 11 ? " many" : ""}">
+        <section class="rs-b"><h3>${tr("Bosses")}</h3>${fights.length ? `<button type="button" class="rs-boss rs-all${pick == null ? " on" : ""}" data-pick=""><span class="boss">${tr("Whole run")}</span></button>${fights.map(bossRow).join("")}` : `<p class="empty">${tr("No boss fights recorded in this run.")}</p>`}</section>
+        <section class="rs-m"><h3>${f ? `${esc(f.boss)} <span class="muted">${clock(f.dur)}</span>` : tr("Boss damage this run")}</h3>${fights.length ? meterHTML(Object.values(f ? f.who : total), f ? f.dur : 0, people) : `<p class="empty">${tr("No boss meters for this run.")}</p>`}</section>
+        <section class="rs-l"><h3>${tr("Loot")}</h3>${loot ? `<div class="lcards one">${loot}</div>` : g.other.length ? "" : `<p class="empty">${tr("Nothing rare or better dropped for us.")}</p>`}
+          ${g.other.length ? (() => { const line = ({ n, p }) => `<div>${itemHTML(n)} <span class="muted">${esc(p.name)}</span></div>`;
+            return `<h4>${tr("Other blues")}</h4><div class="rs-other">${g.other.slice(0, 8).map(line).join("")}${g.other.length > 8 ? `<details><summary>${tr("+{0} more", g.other.length - 8)}</summary>${g.other.slice(8).map(line).join("")}</details>` : ""}</div>`; })() : ""}
+          </section>${deaths.length ? `<section class="rs-d"><h3>${tr("Deaths")}</h3>${deaths.slice(0, 5).map(deathRow).join("")}${deaths.length > 5 ? `<details class="rs-more"><summary>${tr("+{0} more", deaths.length - 5)}</summary>${deaths.slice(5).map(deathRow).join("")}</details>` : ""}</section>` : ""}
       </div>`;
     dlg.dataset.run = i;
     if (!dlg.open) dlg.showModal();
@@ -2763,6 +2790,9 @@
       g.fights = fights.filter(f => !used.has(f) && f.inst === g.inst && f.t >= g.t - 60 && f.t <= g.t + (g.dur || 0) + 120 && f.seen.some(p => g.people.includes(p)));
       g.fights.forEach(f => used.add(f));
       g.raid = g.kind === "raid" || g.fights.some(f => Object.keys(f.who).length > 5);
+      // A farm run: one character alone, and every boss meter shows only them (Forever hides group names inside,
+      // so the meters are what tell a solo run from a group with strangers). No boss fights: no proof, no tag.
+      g.farm = !g.raid && g.people.length === 1 && g.names.size <= 1 && g.fights.length > 0 && g.fights.every(f => Object.keys(f.who).length <= 1);
       // What Ledger characters won in the run (lost rolls left out: the winner's own copy is the drop). Epics always;
       // a rare only when it's BoE or the looter still wears it, so leveling blues that went to the vendor stay out.
       // shortcut: only Ledger characters' own loot is known, other group members' drops aren't recorded.

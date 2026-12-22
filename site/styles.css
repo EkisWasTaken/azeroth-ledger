@@ -1697,8 +1697,80 @@ button.hlc:hover, button.hlc:focus-visible { outline: 0; transform: translateY(-
 .rs-body .meter { display: grid; gap: 6px; }
 .rs-body .meter .hbar { grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) auto; }
 .rs-body .meter .hbar .fill { background: var(--c, var(--accent)) !important; }
-@media (max-width: 980px) { .rs-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rs-body section:last-child { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .rs-body { grid-template-columns: minmax(0, 1fr); padding: 12px; } .rs-head h2 { font-size: 20px; } }
 .rs-body h4 { margin: 10px 0 2px; font: 600 12px var(--pf); color: var(--muted); }
 .rs-other { display: grid; gap: 3px; font-size: 13px; }
 .rs-other > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the run's timeline: boss pulls as blocks, trash between them, deaths as red marks */
+.rs-time { padding: 14px 20px 2px; }
+.rs-track { position: relative; height: 22px; border-radius: 6px; background: var(--track); box-shadow: inset 0 0 0 1px var(--line); }
+.rs-pull { position: absolute; top: 3px; bottom: 3px; padding: 0; border: 0; border-radius: 3px; background: var(--good); cursor: pointer; opacity: .85; }
+.rs-pull.wipe { background: var(--bad); }
+.rs-pull:hover, .rs-pull.on { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.rs-dead { position: absolute; top: -5px; width: 9px; height: 9px; margin-left: -4px; transform: rotate(45deg); background: var(--bad); box-shadow: 0 0 0 1.5px var(--panel); pointer-events: auto; }
+.rs-scale { display: flex; justify-content: space-between; gap: 10px; margin-top: 5px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rs-pace { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: var(--ink); background: var(--soft); white-space: nowrap; }
+.rs-pace.best { color: var(--on-accent); background: var(--accent); font-weight: 700; }
+.rs-death { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.35; }
+.rs-death .when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rs-death small { display: block; }
+@media (max-width: 640px) { .rs-time { padding: 12px 12px 2px; } }
+.rs-boss { padding: 5px 10px; }
+.rs-boss .rs-skull { color: var(--bad); font-weight: 700; }
+.rs-body section { gap: 5px; }
+/* long runs: the bosses spread over the whole width in columns, meter and loot below them */
+.rs-other details > summary { cursor: pointer; list-style: none; color: var(--accent); font: 600 12px var(--pf); padding: 2px 0; }
+.rs-other details > summary::-webkit-details-marker { display: none; }
+.rs-other details { display: grid; gap: 3px; }
+
+/* ---------- Runs in the game's look: gold-edged plates, a gold-bound run sheet in the Forever theme ---------- */
+.runrow, .rs-boss { border-radius: 5px; }
+.runrow { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, var(--line)), inset 0 1px 0 color-mix(in srgb, var(--accent) 14%, transparent), 0 6px 16px rgba(0, 0, 0, .22); }
+.runrow:hover, .runrow:focus-visible { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--line)), 0 8px 20px rgba(0, 0, 0, .3); }
+.runrow::after { border-color: color-mix(in srgb, var(--accent) 60%, var(--muted)); }
+.runrow .boss, .rs-head h2 { color: color-mix(in srgb, var(--accent) 22%, var(--ink)); text-shadow: 0 1px 0 #000, 0 0 12px rgba(0, 0, 0, .6); }
+.runrow .res, .rs-head .res { color: var(--on-accent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 75%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 1px rgba(0, 0, 0, .55); border-radius: 3px; }
+.rs-boss .res { border-radius: 3px; color: #04161a; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 0 1px rgba(0, 0, 0, .5); }
+.rs-boss .res.wipe { color: #fff; }
+.rs-boss { background: color-mix(in srgb, var(--panel2) 75%, var(--track)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, var(--line)); }
+.rs-boss.on { box-shadow: inset 0 0 0 1px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
+.rs-body h3 { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--accent) 75%, var(--muted)); }
+.rs-body h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), transparent); }
+.rs-body h3::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--accent2); box-shadow: 0 0 0 1px var(--accent); flex: none; }
+.rs-track { background: linear-gradient(180deg, #000 0, var(--track) 40%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, #000), inset 0 2px 6px rgba(0, 0, 0, .7); border-radius: 3px; }
+.rs-pull { background: linear-gradient(180deg, color-mix(in srgb, var(--good) 80%, #fff), var(--good) 60%, color-mix(in srgb, var(--good) 65%, #000)); border-radius: 2px; }
+.rs-pull.wipe { background: linear-gradient(180deg, color-mix(in srgb, var(--bad) 80%, #fff), var(--bad) 60%, color-mix(in srgb, var(--bad) 60%, #000)); }
+.rs-dead { background: radial-gradient(circle at 35% 35%, #ffb3a8, var(--bad) 55%, #5a0d06); box-shadow: 0 0 0 1px #000, 0 0 6px color-mix(in srgb, var(--bad) 70%, transparent); }
+.rs-pace.best { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); border-radius: 3px; }
+.rs-pace { border-radius: 3px; }
+.rs-close { border-radius: 4px; color: var(--accent); background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.runsheet { border-radius: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel2) 45%, var(--panel)), var(--panel) 220px); }
+.runsheet::backdrop { background: radial-gradient(circle at 50% 30%, rgba(0, 0, 0, .45), rgba(0, 0, 0, .8)); backdrop-filter: blur(2px); }
+.rs-head { background-color: var(--panel2); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 40%, transparent); border-bottom: 0; }
+/* Forever: the gold-bound frame with gem studs, like the other featured panels, and a gold title */
+:root[data-theme="forever"] .runsheet { border: 12px solid transparent; border-image: url("forever-frame.svg") 16 / 12px stretch; border-radius: 0; background-clip: padding-box; }
+:root[data-theme="forever"] .rs-head h2 { background: linear-gradient(180deg, #fff3cf, #d8ae56); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 1px 0 #000); }
+:root[data-theme="forever"] .runrow .boss { color: #f2d57e; }
+@media (max-width: 640px) { :root[data-theme="forever"] .runsheet { border-width: 8px; } }
+.rs-more { display: grid; gap: 5px; }
+.rs-more > summary { cursor: pointer; list-style: none; color: var(--accent); font: 600 12px var(--pf); padding: 2px 0; }
+.rs-more > summary::-webkit-details-marker { display: none; }
+/* the sheet's areas: bosses | meter | loot over deaths; a long run puts its bosses across the top in columns */
+.rs-body { grid-template-areas: "b m l" "b m d"; grid-template-rows: auto 1fr; }
+.rs-b { grid-area: b; } .rs-m { grid-area: m; } .rs-l { grid-area: l; } .rs-d { grid-area: d; }
+.rs-body.many { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "b b b" "m l d"; grid-template-rows: auto auto; }
+.rs-body.many > .rs-b { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.rs-body.many > .rs-b > h3 { grid-column: 1 / -1; }
+@media (max-width: 980px) {
+  .rs-body, .rs-body.many { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "b m" "l d"; grid-template-rows: auto auto; }
+  .rs-body.many { grid-template-areas: "b b" "m m" "l d"; }
+}
+@media (max-width: 640px) {
+  .rs-body, .rs-body.many { grid-template-columns: minmax(0, 1fr); grid-template-areas: "b" "m" "l" "d"; }
+  .rs-body.many > .rs-b { grid-template-columns: minmax(0, 1fr); }
+}
+/* farm runs: a green-gold coin plate beside the level */
+.runrow .res.farm, .rs-head .res.farm { margin-left: 6px; color: #1d1402; background: linear-gradient(180deg, #fff0b0, #d9a93a 60%, #8a6414); }
+.runrow { grid-template-columns: auto minmax(0, 1fr) auto; }
+.runrow > .res + .res.farm { grid-column: 1; grid-row: 2; justify-self: start; margin: 2px 0 0; }
