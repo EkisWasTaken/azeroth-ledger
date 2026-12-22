@@ -1428,7 +1428,11 @@ end
 local function OnMoney()
   local now = GetMoney()
   local diff = now - lastMoney
-  if diff > 0 then Add("goldIn", diff); Add("in" .. MoneySource(), diff)
+  if diff > 0 then
+    Add("goldIn", diff); Add("in" .. MoneySource(), diff)
+    -- coin looted inside a run (not a trade, mail or sale) is that run's gold
+    local r = C.run
+    if r and not r.left and MoneySource() == "Other" then r.gold = (r.gold or 0) + diff end
   elseif diff < 0 then Add("goldOut", -diff); Add("out" .. MoneySource(), -diff) end
   lastMoney = now
   if now > (C.peakGold or 0) then C.peakGold = now end
@@ -1455,7 +1459,13 @@ end
 
 -- quest: the item was handed to me ("You receive item:", quest rewards), not looted, so it isn't a world drop.
 -- roll: my Need or Greed roll when a group loot roll decided it; lostTo: who won it instead, so it isn't mine.
-local function RecordLoot(link, quest, roll, lostTo)
+local function RecordLoot(link, quest, roll, lostTo, count)
+  -- Farmed in a run: what the drop sells for at a vendor (stacks counted whole), so the site can show a run's gold.
+  local r = C.run
+  if r and not r.left and not quest and not lostTo then
+    local price = select(11, GetItemInfo(link))
+    if type(price) == "number" and price > 0 then r.value = (r.value or 0) + price * (tonumber(count) or 1) end
+  end
   local q = ItemQuality(link)
   if lostTo and q < 3 then return end
   if not lostTo then Add("q" .. q) end
@@ -1560,10 +1570,15 @@ local function OnLoot(msg)
   -- Mail, trades and shops also say "You receive item:": handed over or bought, not dropped.
   local src = MoneySource()
   if src == "Mail" or src == "Trade" or src == "Vendor" or src == "AH" then return end
-  local link = msg:match(LOOT_SELF_MULTI) or msg:match(LOOT_SELF)
-  local pushed = not link and ((LOOT_PUSHED_MULTI and msg:match(LOOT_PUSHED_MULTI)) or (LOOT_PUSHED and msg:match(LOOT_PUSHED)))
+  local link, count = msg:match(LOOT_SELF_MULTI)
+  if not link then link = msg:match(LOOT_SELF) end
+  local pushed
+  if not link then
+    if LOOT_PUSHED_MULTI then pushed, count = msg:match(LOOT_PUSHED_MULTI) end
+    if not pushed and LOOT_PUSHED then pushed = msg:match(LOOT_PUSHED) end
+  end
   link = link or pushed
-  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link, pushed and true) end
+  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link, pushed and true, nil, nil, count) end
 end
 
 -- Forever hides chat from addons inside instances, so what I take from the loot window is counted instead.
@@ -1575,14 +1590,18 @@ local function OnLootReady()
   if not IsInInstance() then return end
   for slot = 1, GetNumLootItems() do
     local link = GetLootSlotLink(slot)
-    if link and not (issecretvalue and issecretvalue(link)) then lootWindow[slot] = link end
+    if link and not (issecretvalue and issecretvalue(link)) then
+      local quantity = GetLootSlotInfo and select(3, GetLootSlotInfo(slot))
+      lootWindow[slot] = { link = link, count = not (issecretvalue and issecretvalue(quantity)) and tonumber(quantity) or 1 }
+    end
   end
 end
 
 local function OnLootSlotCleared(slot)
-  local link = lootWindow[slot]
+  local item = lootWindow[slot]
   lootWindow[slot] = nil
-  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link) end
+  local link = item and item.link
+  if link and link:find("|Hitem:") and not Rolled(link) then RecordLoot(link, nil, nil, nil, item.count) end
 end
 
 -- Patterns for strings with numbered arguments, like "%1$s has defeated %2$s in a duel".

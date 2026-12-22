@@ -1774,3 +1774,8 @@ button.hlc:hover, button.hlc:focus-visible { outline: 0; transform: translateY(-
 .runrow .res.farm, .rs-head .res.farm { margin-left: 6px; color: #1d1402; background: linear-gradient(180deg, #fff0b0, #d9a93a 60%, #8a6414); }
 .runrow { grid-template-columns: auto minmax(0, 1fr) auto; }
 .runrow > .res + .res.farm { grid-column: 1; grid-row: 2; justify-self: start; margin: 2px 0 0; }
+/* a run's gold: the total large, coin and loot value under it */
+.rs-gold { display: grid; gap: 2px; padding: 10px 12px; margin-bottom: 4px; border-radius: 5px; background: linear-gradient(180deg, rgba(230, 194, 111, .12), rgba(230, 194, 111, .04));
+  box-shadow: inset 0 0 0 1px rgba(230, 194, 111, .35); }
+.rs-gold b { font-size: 20px; }
+.rs-gold small { font-size: 12px; }

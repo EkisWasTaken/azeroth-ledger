@@ -617,6 +617,22 @@ class Addon(unittest.TestCase):
         self.fire("LOOT_SLOT_CLEARED", 1)
         self.assertEqual(self.today("q3"), 1)
 
+    def test_a_run_adds_up_its_coin_and_the_vendor_value_of_its_loot(self):
+        self.start(FOREVER + '\nfunction GetItemInfo(l) return "Helm", l, 3, 20, 1, "", "", 1, "", 1, 250, 1, 1, 2 end; '
+                   'C_Item.GetItemInfo = GetItemInfo; function GetLootSlotInfo(i) return "", "Helm", 3 end')
+        self.lua.execute(f"inInstance = true; lootSlots = {{ {HELM!r} }}")
+        self.fire("ZONE_CHANGED_NEW_AREA")
+        self.fire("LOOT_READY")
+        self.fire("LOOT_SLOT_CLEARED", 1)  # a stack of three, 250 copper each
+        self.lua.execute("local m = GetMoney(); function GetMoney() return m + 1234 end")
+        self.fire("PLAYER_MONEY")  # coin from a corpse
+        self.fire("MERCHANT_SHOW")
+        self.lua.execute("local m = GetMoney(); function GetMoney() return m + 5000 end")
+        self.fire("PLAYER_MONEY")  # selling to a vendor inside isn't farmed coin
+        self.fire("MERCHANT_CLOSED")
+        run = self.char()[1].run
+        self.assertEqual((run.value, run.gold), (750, 1234))
+
     def roll_starts(self, link=HELM):
         self.lua.execute(f"rollLinks[7] = {link!r}")
         self.fire("START_LOOT_ROLL", 7)

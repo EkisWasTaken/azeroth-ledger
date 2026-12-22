@@ -255,7 +255,7 @@
     "{0}'s pages": "{0}s sidor", "Change realm": "Byt realm",
     "Map of {0}": "Karta över {0}", "Map art © Blizzard Entertainment.": "Kartbilder © Blizzard Entertainment.",
     "Atlas": "Atlas", "Loot & Gold": "Loot & guld",
-    "Character of the week": "Veckans karaktär", "Whole run": "Hela runnet", "Farm": "Farm", "Solo run: only this character in every boss fight": "Solorun: bara den här karaktären i varje bossfight", "Bosses {0} · between bosses {1}": "Bossar {0} · mellan bossar {1}", "Fastest of {0} clears": "Snabbast av {0} clears", "#{0} of {1} clears · {2} behind the best": "#{0} av {1} clears · {2} efter bästa", "during {0}": "under {0}", "on trash": "på trash", "Bosses": "Bossar", "Close": "Stäng", "Show all {0} runs": "Visa alla {0} runs", "Nothing rare or better dropped for us.": "Inget rare eller bättre droppade för oss.", "Other blues": "Övriga blåa", "No boss fights recorded in this run.": "Inga bossfighter sparade i det här runnet.", "click one for the whole run": "klicka för hela runnet", "Raid boss kills": "Raidbossar dödade", "Epics looted": "Epics lootade", "Gold earned": "Guld tjänat", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
+    "Character of the week": "Veckans karaktär", "Whole run": "Hela runnet", "Gold farmed": "Guld farmat", "{0} farmed": "{0} farmat", "{0} looted coin · {1} loot at vendor prices": "{0} lootade mynt · {1} loot till vendorpris", "Farm": "Farm", "Solo run: only this character in every boss fight": "Solorun: bara den här karaktären i varje bossfight", "Bosses {0} · between bosses {1}": "Bossar {0} · mellan bossar {1}", "Fastest of {0} clears": "Snabbast av {0} clears", "#{0} of {1} clears · {2} behind the best": "#{0} av {1} clears · {2} efter bästa", "during {0}": "under {0}", "on trash": "på trash", "Bosses": "Bossar", "Close": "Stäng", "Show all {0} runs": "Visa alla {0} runs", "Nothing rare or better dropped for us.": "Inget rare eller bättre droppade för oss.", "Other blues": "Övriga blåa", "No boss fights recorded in this run.": "Inga bossfighter sparade i det här runnet.", "click one for the whole run": "klicka för hela runnet", "Raid boss kills": "Raidbossar dödade", "Epics looted": "Epics lootade", "Gold earned": "Guld tjänat", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
     "Gold before max level": "Guld innan maxnivå", "looted and spent while levelling": "lootat och spenderat under levlingen",
     "Reached {0} on {1}": "Nådde {0} den {1}", "Still levelling": "Levlar fortfarande", "Back to {0}": "Tillbaka till {0}",
     "Click a zone to open its map. Scroll to zoom, drag to move, right-click to go back.": "Klicka på en zon för att öppna dess karta. Scrolla för att zooma, dra för att flytta, högerklicka för att gå tillbaka.",
@@ -473,7 +473,7 @@
       const prev = out[out.length - 1];
       if (prev && prev.inst === r.inst && r.t - (prev.t + (+prev.dur || 0)) < 600) {
         Object.assign(prev, { dur: r.t + (+r.dur || 0) - prev.t, bosses: (+prev.bosses || 0) + (+r.bosses || 0), wipes: (+prev.wipes || 0) + (+r.wipes || 0),
-          deaths: (+prev.deaths || 0) + (+r.deaths || 0), lastBoss: r.lastBoss || prev.lastBoss, d: prev.d || r.d, dn: prev.dn || r.dn,
+          deaths: (+prev.deaths || 0) + (+r.deaths || 0), gold: (+prev.gold || 0) + (+r.gold || 0), value: (+prev.value || 0) + (+r.value || 0), lastBoss: r.lastBoss || prev.lastBoss, d: prev.d || r.d, dn: prev.dn || r.dn,
           with: [...new Set(asArr(prev.with).concat(asArr(r.with)))] });
       } else out.push({ ...r });
     }
@@ -742,7 +742,7 @@
       }
       group.forEach(gid => {
         const c = chars[gid];
-        c.runs.push({ t: t0, inst, kind: "party", dur: t - t0 + ri(30, 240), bosses: killed, wipes, deaths: ri(0, 2), lvl: c.level, lastBoss: list[killed - 1], with: group.filter(x => x !== gid).map(x => chars[x].name) });
+        c.runs.push({ t: t0, inst, kind: "party", dur: t - t0 + ri(30, 240), bosses: killed, wipes, deaths: ri(0, 2), lvl: c.level, lastBoss: list[killed - 1], with: group.filter(x => x !== gid).map(x => chars[x].name), gold: ri(800, 9000) * killed, value: ri(2000, 30000) * killed });
         fights.forEach(f => {
           const me = f.who.find(w => w.n === c.name);
           c.fights.push({ ...f, dmg: me.d, heal: me.h, lvl: c.level });
@@ -2589,6 +2589,7 @@
       g.end = Math.max(g.end, end); g.dur = g.end - g.t;
       g.bosses = Math.max(g.bosses, +r.bosses || 0); g.wipes = Math.max(g.wipes, +r.wipes || 0);
       g.deaths += +r.deaths || 0;
+      g.gold = (g.gold || 0) + (+r.gold || 0); g.value = (g.value || 0) + (+r.value || 0); // FunStats 1.13.15 on
       g.lastBoss ||= r.lastBoss;
       if (!g.people.includes(p)) g.people.push(p);
       names.forEach(n => g.names.add(n));
@@ -2640,6 +2641,7 @@
     const bits = [clock(g.dur), tr(g.bosses === 1 ? "{0} boss" : "{0} bosses", Math.max(g.bosses, kills))];
     if (g.wipes) bits.push(tr(g.wipes === 1 ? "{0} wipe" : "{0} wipes", g.wipes));
     if (g.deaths) bits.push(tr(g.deaths === 1 ? "{0} death" : "{0} deaths", g.deaths));
+    if (g.gold || g.value) bits.push(tr("{0} farmed", goldHTML(g.gold + g.value)));
     const drops = g.loot.length + g.other.length;
     if (drops) bits.push(tr(drops === 1 ? "{0} drop" : "{0} drops", drops));
     return bits;
@@ -2697,7 +2699,8 @@
       <div class="rs-body${fights.length > 11 ? " many" : ""}">
         <section class="rs-b"><h3>${tr("Bosses")}</h3>${fights.length ? `<button type="button" class="rs-boss rs-all${pick == null ? " on" : ""}" data-pick=""><span class="boss">${tr("Whole run")}</span></button>${fights.map(bossRow).join("")}` : `<p class="empty">${tr("No boss fights recorded in this run.")}</p>`}</section>
         <section class="rs-m"><h3>${f ? `${esc(f.boss)} <span class="muted">${clock(f.dur)}</span>` : tr("Boss damage this run")}</h3>${fights.length ? meterHTML(Object.values(f ? f.who : total), f ? f.dur : 0, people) : `<p class="empty">${tr("No boss meters for this run.")}</p>`}</section>
-        <section class="rs-l"><h3>${tr("Loot")}</h3>${loot ? `<div class="lcards one">${loot}</div>` : g.other.length ? "" : `<p class="empty">${tr("Nothing rare or better dropped for us.")}</p>`}
+        <section class="rs-l"><h3>${tr("Loot")}</h3>${g.gold || g.value ? `<div class="rs-gold"><span class="lh">${tr("Gold farmed")}</span><b>${goldHTML(g.gold + g.value)}</b>
+          <small class="muted">${tr("{0} looted coin · {1} loot at vendor prices", goldHTML(g.gold), goldHTML(g.value))}</small></div>` : ""}${loot ? `<div class="lcards one">${loot}</div>` : g.other.length ? "" : `<p class="empty">${tr("Nothing rare or better dropped for us.")}</p>`}
           ${g.other.length ? (() => { const line = ({ n, p }) => `<div>${itemHTML(n)} <span class="muted">${esc(p.name)}</span></div>`;
             return `<h4>${tr("Other blues")}</h4><div class="rs-other">${g.other.slice(0, 8).map(line).join("")}${g.other.length > 8 ? `<details><summary>${tr("+{0} more", g.other.length - 8)}</summary>${g.other.slice(8).map(line).join("")}</details>` : ""}</div>`; })() : ""}
           </section>${deaths.length ? `<section class="rs-d"><h3>${tr("Deaths")}</h3>${deaths.slice(0, 5).map(deathRow).join("")}${deaths.length > 5 ? `<details class="rs-more"><summary>${tr("+{0} more", deaths.length - 5)}</summary>${deaths.slice(5).map(deathRow).join("")}</details>` : ""}</section>` : ""}
@@ -2839,6 +2842,7 @@
           <dt>${tr("Average time")}</dt><dd>${clock(list.reduce((a, g) => a + g.dur, 0) / list.length)}</dd>
           <dt>${tr("Bosses")}</dt><dd>${tr("up to {0}", most)}</dd>
           <dt>${tr("Deaths")}</dt><dd>${num(list.reduce((a, g) => a + g.deaths, 0))}</dd>
+          ${list.some(g => g.gold || g.value) ? `<dt>${tr("Gold farmed")}</dt><dd>${goldHTML(list.reduce((a, g) => a + (g.gold || 0) + (g.value || 0), 0))}</dd>` : ""}
           ${top ? `<dt>${tr("Most runs")}</dt><dd>${topP ? nameHTML(topP) : esc(top[0])} ×${top[1]}</dd>` : ""}</dl></div>`;
     }).join("") || `<p class="empty">${tr("No dungeon runs yet. They're recorded from FunStats 1.3 on.")}</p>`;
   }
