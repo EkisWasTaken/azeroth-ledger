@@ -713,6 +713,22 @@ class Addon(unittest.TestCase):
         self.lua.execute(f"now = now + 100; {pump}")
         self.assertEqual(self.run_lua("#sent"), before)
 
+    def test_a_friend_gets_tonights_open_run_first(self):
+        self.start(FOREVER + "\ntickers = {}; C_Timer.NewTicker = function(_, fn) tickers[#tickers + 1] = fn end")
+        self.lua.execute('local _, c = next(FunStatsDB.chars); c.days["2026-10-01"] = { dmg = 1 }; '
+                         'c.run = { t = time() - 900, last = time(), inst = "Deadmines", bosses = 3, wipes = 0, deaths = 0 }')
+        self.lua.execute('fire("CHAT_MSG_ADDON", "FunStats1", "1:1:1:" .. ADDON_TABLE.Encode({ k = "r", c = "John Smith-PvE", s = "" }), '
+                         '"WHISPER", "Marrolock Fear")')
+        self.lua.execute("for i = 1, 100 do now = now + 1; for _, fn in ipairs(tickers) do fn() end end")
+        # the first whole message sent: today's day, carrying the run that hasn't closed yet
+        first = self.run_lua('(function() local id = sent[1][2]:match("^(%x+):"); local parts = {} '
+                             'for _, m in ipairs(sent) do local i, n, body = m[2]:match("^" .. id .. ":(%d+):(%d+):(.*)$") '
+                             'if i then parts[tonumber(i)] = body end end; return ADDON_TABLE.Decode(table.concat(parts)) end)()')
+        self.assertEqual(first.k, "d")
+        self.assertEqual(first.d, self.run_lua('date("%Y-%m-%d")'))
+        self.assertEqual(first.u[1].inst, "Deadmines")
+        self.assertEqual(first.u[1].dur, 900)
+
     def test_announce_goes_through_the_new_chat_call(self):
         self.start(FOREVER)
         self.lua.execute("IsInGroup = function() return true end")
@@ -777,6 +793,19 @@ class Addon(unittest.TestCase):
         enter("Stockade", 30)  # a zone change inside the same dungeon
         enter("Deadmines", 400)  # 7 minutes in the Stockade: a real run
         self.assertEqual(self.today("dungeons"), 1)
+
+    def test_back_in_the_same_dungeon_the_next_day_is_a_new_run(self):
+        self.start(CLASSIC + "\nclock = os.time(); time = function() return clock end; "
+                   "tickers = {}; C_Timer.NewTicker = function(_, fn) tickers[#tickers + 1] = fn end")
+        self.lua.execute("inInstance = true; function GetInstanceInfo() return 'Deadmines', 'party', 1, 'Normal' end")
+        self.fire("ZONE_CHANGED_NEW_AREA")
+        self.lua.execute("clock = clock + 400; for _, fn in ipairs(tickers) do fn() end")  # 7 minutes inside, then logged out
+        self.lua.execute("clock = clock + 3600")  # logged back in inside, an hour later
+        self.fire("PLAYER_ENTERING_WORLD")
+        c = self.char()[1]
+        self.assertEqual(len(c.runs), 1)
+        self.assertEqual(c.runs[1].dur, 400)
+        self.assertEqual(c.run.t, self.run_lua("clock"))
 
     def test_old_dungeon_counts_are_recounted_from_saved_runs(self):
         save = (TODAY_EARLY + 'local day = date("%Y-%m-%d", t); FunStatsDB = { chars = { ["Oldname-PvE"] = { '

@@ -119,7 +119,7 @@
     "{0} death": "{0} dödsfall", "{0} deaths": "{0} dödsfall", "Nobody died. Suspicious.": "Ingen dog. Misstänkt.",
     "Wanted": "Efterlyst",
     "Victims: {0}": "Offer: {0}", "Last seen in {0}": "Senast sedd i {0}",
-    "+{0} more wanted": "+{0} fler efterlysta", "Paid with": "Betalt med", "Potions": "Drycker", "Item": "Föremål", "Couldn't save the payment. Has supabase/bounty-paid.sql been run?": "Kunde inte spara betalningen. Har supabase/bounty-paid.sql körts?", "Claimed bounties": "Krävda prispengar", "Every wanted player has been taken down.": "Alla efterlysta har tagits ner.", "No enemy player has killed us twice in the last 7 days.":"Ingen fiendespelare har dödat oss två gånger de senaste 7 dagarna.", "Enemy players who killed us twice or more in the last 7 days": "Fiendespelare som dödat oss minst två gånger de senaste 7 dagarna", "Killed {0} of our heroes, {1} times": "Dödade {0} av våra hjältar, {1} gånger", "Killed one of our heroes": "Dödade en av våra hjältar", "Reward: {0}": "Belöning: {0}", "Bounty: take them down to claim the reward": "Prispengar: döda dem för att kräva belöningen", "Bounty claimed by {0} · {1}": "Prispengarna kräves av {0} · {1}", "Bounty paid to {0} · {1}": "Prispengarna betalda till {0} · {1}", "Taken down by {0} · {1}": "Nedlagd av {0} · {1}", "Claimed": "Krävd", "Taken down": "Nedlagd", "Paid": "Betald", "Show on map": "Visa på kartan", "PvP kills": "PvP-kills", "killed {0}": "dödade {0}", "No deaths, no dangerous places.": "Inga dödsfall, inga farliga platser.",
+    "+{0} more wanted": "+{0} fler efterlysta", "Paid with": "Betalt med", "Potions": "Drycker", "Item": "Föremål", "Couldn't save the payment. Has supabase/bounty-paid.sql been run?": "Kunde inte spara betalningen. Har supabase/bounty-paid.sql körts?", "Claimed bounties": "Krävda prispengar", "Every wanted player has been taken down.": "Alla efterlysta har tagits ner.", "No enemy player is a nemesis yet: it takes 3 kills on two of our heroes, or 5 in all, in 14 days.":"Ingen fiendespelare är en ärkefiende än: det krävs 3 kills på två av våra hjältar, eller 5 totalt, på 14 dagar.", "Enemy players who keep killing us: 3 kills on two heroes, or 5 in all, in the last 14 days": "Fiendespelare som fortsätter döda oss: 3 kills på två hjältar, eller 5 totalt, de senaste 14 dagarna", "Killed {0} of our heroes, {1} times": "Dödade {0} av våra hjältar, {1} gånger", "Killed one of our heroes": "Dödade en av våra hjältar", "Reward: {0}": "Belöning: {0}", "Bounty: take them down to claim the reward": "Prispengar: döda dem för att kräva belöningen", "Bounty claimed by {0} · {1}": "Prispengarna kräves av {0} · {1}", "Bounty paid to {0} · {1}": "Prispengarna betalda till {0} · {1}", "Taken down by {0} · {1}": "Nedlagd av {0} · {1}", "Claimed": "Krävd", "Taken down": "Nedlagd", "Paid": "Betald", "Show on map": "Visa på kartan", "PvP kills": "PvP-kills", "killed {0}": "dödade {0}", "No deaths, no dangerous places.": "Inga dödsfall, inga farliga platser.",
 
     // combat sheet
     "Hits": "Träffar", "Avg hit": "Snittträff", "Biggest": "Största", "Misses": "Missar", "Resisted": "Resists", "Dodges": "Dodges",
@@ -255,7 +255,7 @@
     "{0}'s pages": "{0}s sidor", "Change realm": "Byt realm",
     "Map of {0}": "Karta över {0}", "Map art © Blizzard Entertainment.": "Kartbilder © Blizzard Entertainment.",
     "Atlas": "Atlas", "Loot & Gold": "Loot & guld",
-    "Character of the week": "Veckans karaktär", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
+    "Character of the week": "Veckans karaktär", "Raid boss kills": "Raidbossar dödade", "Epics looted": "Epics lootade", "Gold earned": "Guld tjänat", "Guildmate of the week": "Veckans guildkamrat", "Most times guildmate of the week": "Flest gånger veckans guildkamrat", "times character of the week": "gånger veckans karaktär", "best in the group": "bäst i gruppen", "Levels gained": "Nivåer", "Boss kills": "Boss-kills",
     "Gold before max level": "Guld innan maxnivå", "looted and spent while levelling": "lootat och spenderat under levlingen",
     "Reached {0} on {1}": "Nådde {0} den {1}", "Still levelling": "Levlar fortfarande", "Back to {0}": "Tillbaka till {0}",
     "Click a zone to open its map. Scroll to zoom, drag to move, right-click to go back.": "Klicka på en zon för att öppna dess karta. Scrolla för att zooma, dra för att flytta, högerklicka för att gå tillbaka.",
@@ -479,6 +479,7 @@
     }
     return out;
   }
+  const openRun = r => r && r.t && (+r.bosses || +r.wipes || (r.left || r.last || r.t) - r.t >= 300) ? [{ ...r, dur: (r.left || r.last || r.t) - r.t }] : [];
   const mergeMaps = (chars, field) => {
     const out = {};
     for (const ch of chars) for (const [k, v] of Object.entries(ch[field] || {})) if (typeof v === "number") out[k] = (out[k] || 0) + v;
@@ -523,7 +524,8 @@
         notable: owned.flatMap(ch => (ch.notable || []).filter(n => n && !n.lost).map(n => ({ ...n, _char: ch.name }))),
         lostRolls: owned.flatMap(ch => (ch.notable || []).filter(n => n && n.lost).map(n => ({ ...n, _char: ch.name }))),
         fights: owned.flatMap(ch => asArr(ch.fights).filter(f => f && f.t && f.boss)),
-        runs: owned.flatMap(ch => joinRuns(asArr(ch.runs).filter(r => r && r.t && r.inst))),
+        // ch.run is the run still open when they logged out (it only closes 10 minutes after leaving): shown now, not at the next login
+        runs: owned.flatMap(ch => joinRuns(asArr(ch.runs).concat(openRun(ch.run)).filter(r => r && r.t && r.inst))),
         bosses: owned.flatMap(ch => Object.values(ch.bosses && typeof ch.bosses === "object" ? ch.bosses : {}).filter(b => b && b.n)),
         peakGold: Math.max(0, ...owned.map(ch => ch.peakGold || 0)),
         bestHit: owned.map(ch => ch.best && ch.best.hit).filter(Boolean).sort((a, b) => b.amt - a.amt)[0],
@@ -1905,10 +1907,10 @@
   }
 
   // Character of the week: the best all-rounder of the last finished week. Each stat scores its share of the
-  // week's top value (ledger-data.js scorePotw), so leading many things beats topping one. Only what counts:
-  // time played, gold and mob kills just reward the most hours, so they're left out.
-  const POTW = [["dmg", "Damage dealt", compact], ["heal", "Healing done", compact], ["quests", "Quests completed", num],
-    ["xp", "XP", compact], ["levels", "Levels gained", num], ["dungeons", "Dungeon runs", num], ["bossKills", "Boss kills", num],
+  // week's top value (ledger-data.js scorePotw), so leading many things beats topping one. Deeds, not hours: raids,
+  // bosses, epics and gold earned. XP, levels, quests, time played and mob kills just reward leveling an alt, so they're out.
+  const POTW = [["raidKills", "Raid boss kills", num], ["bossKills", "Boss kills", num], ["dungeons", "Dungeon runs", num],
+    ["epics", "Epics looted", num], ["goldNet", "Gold earned", goldHTML], ["dmg", "Damage dealt", compact], ["heal", "Healing done", compact],
     ["hk", "Players killed", num], ["tiers", "Achievement tiers", num]];
   // The week's winner among these characters, or nothing when fewer than two played or nobody did anything.
   // realmWide: the whole realm competes, so a finished week's locked winner (supabase/potw-locks.sql) holds.
@@ -1917,6 +1919,11 @@
       const s = LedgerData.weekTotals(p.days, wk, addDays(wk, 6));
       // achievement tiers reached that week (not the Hall of Shame ones: nobody wins for dying)
       s.tiers = newTiers(p, wk, addDays(wk, 7)).reduce((n, x) => n + x.lvl - x.was, 0);
+      s.epics = (s.q4 || 0) + (s.q5 || 0); // epic and legendary drops that day (lost rolls are not counted)
+      s.goldNet = Math.max(0, (s.goldIn || 0) - (s.goldOut || 0));
+      // raid bosses: fights of more than five (the encounter's size, or the meter's names)
+      const inWeek = f => { const k = localKey(f.t); return k >= wk && k <= addDays(wk, 6); };
+      s.raidKills = p.fights.filter(f => f.ok && inWeek(f) && ((+f.size || 0) > 5 || Object.keys(f.who || {}).length > 5)).length;
       return { p, s };
     });
     const res = LedgerData.scorePotw(rows, POTW.map(([f]) => f));
@@ -2388,7 +2395,7 @@
     </div>`;
   }
 
-  // Most Wanted (ledger-data.js): the last 7 days whatever the picked range, so the board resets on its own.
+  // Most Wanted (ledger-data.js): the last 14 days whatever the picked range, so the board resets on its own.
   const mostWanted = people => LedgerData.mostWanted(people.flatMap(p => p.deaths.map(d => ({ p, d }))), Date.now() / 1000);
   // Did one of us take this player down after they started killing us? state.bountyPaid has the day each bounty was
   // paid and with what (the "Paid with" picker): a kill after that day is a new claim, and killing us again reopens the bounty.
@@ -2475,7 +2482,7 @@
         ${k.last.zone ? `<div class="f">${tr("Last seen in {0}", esc(k.last.zone))}</div>` : ""}
         ${reward ? `<div class="r">${reward}</div>` : ""}
         ${mapBtn(name)}</div>`).join("")
-      || `<p class="empty">${tr(done.length ? "Every wanted player has been taken down." : "No enemy player has killed us twice in the last 7 days.")}</p>`;
+      || `<p class="empty">${tr(done.length ? "Every wanted player has been taken down." : "No enemy player is a nemesis yet: it takes 3 kills on two of our heroes, or 5 in all, in 14 days.")}</p>`;
     $("wantedDoneWrap").hidden = !done.length;
     $("wantedDone").innerHTML = done.map(({ name, k, st }, i) => `<div class="poster done" style="--r:${tilt(i + 3)}deg"><div class="m">${charName(name)}</div>
         ${stamp(st)}
@@ -2564,21 +2571,28 @@
     return out.sort((a, b) => b.t - a.t);
   }
 
-  // Runs work the same way: one group run per dungeon within 15 minutes of entering.
-  function groupRuns(people) {
+  // Runs: characters' runs of the same dungeon are one group run when they overlap in time and share a boss fight
+  // (groupFights) or a group member. Another group in its own copy of the dungeon at the same time stays apart.
+  // Forever keeps names secret inside instances, so `with` is often empty there and the shared fights decide.
+  function groupRuns(people, fights) {
     const all = [];
     people.forEach(p => p.runs.forEach(r => { if (inRange(localKey(r.t))) all.push({ p, r }); }));
     all.sort((a, b) => a.r.t - b.r.t);
     const byInst = {}, out = [];
     for (const { p, r } of all) {
+      const end = r.t + (+r.dur || 0);
+      const fs = fights.filter(f => f.inst === r.inst && f.seen.includes(p) && f.t >= r.t - 60 && f.t <= end + 120);
+      const names = [p.name, ...asArr(r.with).map(bareName)];
       const list = byInst[`${r.inst}|${r.d || 0}`] ||= [];
-      let g = list.find(x => Math.abs(x.t - r.t) < 900);
-      if (!g) { g = { inst: r.inst, d: r.d, dn: r.dn, kind: r.kind, t: r.t, lvl: r.lvl, dur: 0, bosses: 0, wipes: 0, deaths: 0, people: [], names: new Set() }; list.push(g); out.push(g); }
-      g.dur = Math.max(g.dur, +r.dur || 0); g.bosses = Math.max(g.bosses, +r.bosses || 0); g.wipes = Math.max(g.wipes, +r.wipes || 0);
+      let g = list.find(x => r.t <= x.end + 60 && end >= x.t - 60 && (fs.some(f => x.fset.has(f)) || names.some(n => x.names.has(n))));
+      if (!g) { g = { inst: r.inst, d: r.d, dn: r.dn, kind: r.kind, t: r.t, end, lvl: r.lvl, dur: 0, bosses: 0, wipes: 0, deaths: 0, people: [], names: new Set(), fset: new Set() }; list.push(g); out.push(g); }
+      g.end = Math.max(g.end, end); g.dur = g.end - g.t;
+      g.bosses = Math.max(g.bosses, +r.bosses || 0); g.wipes = Math.max(g.wipes, +r.wipes || 0);
       g.deaths += +r.deaths || 0;
       g.lastBoss ||= r.lastBoss;
-      g.people.push(p); g.names.add(p.name);
-      asArr(r.with).forEach(n => g.names.add(bareName(n)));
+      if (!g.people.includes(p)) g.people.push(p);
+      names.forEach(n => g.names.add(n));
+      fs.forEach(f => g.fset.add(f));
     }
     return { runs: out.sort((a, b) => b.t - a.t), all };
   }
@@ -2681,7 +2695,7 @@
     }).join("") || `<p class="empty">${tr("No bosses fought in this range.")}</p>`;
 
     // Per character (or per guild, on the realm page): bosses killed, kills, wipes and dungeon runs in this range.
-    const { runs, all } = groupRuns(people);
+    const { runs, all } = groupRuns(people, fights);
     const runLabel = instLabeler(runs);
     // Counts the grouped fights and runs, so guild mates who were there together count one kill or run, not one each.
     const hunt = list => {
@@ -2712,7 +2726,7 @@
     // of more than five) are listed apart from dungeons; fights outside any run (world bosses) come last.
     const used = new Set();
     for (const g of runs) {
-      g.fights = fights.filter(f => !used.has(f) && f.inst === g.inst && f.t >= g.t - 60 && f.t <= g.t + (g.dur || 0) + 120);
+      g.fights = fights.filter(f => !used.has(f) && f.inst === g.inst && f.t >= g.t - 60 && f.t <= g.t + (g.dur || 0) + 120 && f.seen.some(p => g.people.includes(p)));
       g.fights.forEach(f => used.add(f));
       g.raid = g.kind === "raid" || g.fights.some(f => Object.keys(f.who).length > 5);
       // What Ledger characters looted in the run: rare (blue) and better in dungeons, epic and better in raids.

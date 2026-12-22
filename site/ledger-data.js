@@ -35,7 +35,7 @@
   // copy's profile and days win, older copies fill the days it lacks, and deaths and notables are combined.
   for (const [key, list] of Object.entries(relays)) {
     const id = "c-" + key;
-    if (src.chars[id]) continue;
+    if (src.chars[id]) { fillFromCopies(src.chars[id], src.days[id].days, list); continue; }
     list.sort((a, b) => a.seen - b.seen || Object.keys(a.data.days || {}).length - Object.keys(b.data.days || {}).length);
     const { days, ...rest } = list[list.length - 1].data;
     const all = f => { const seen = new Set(); return list.flatMap(c => Array.isArray(c.data[f]) ? c.data[f] : [])
@@ -45,6 +45,32 @@
     src.days[id] = { char: id, days: Object.assign({}, ...list.map(c => c.data.days && typeof c.data.days === "object" ? c.data.days : {})) };
   }
     return { src, updated };
+  }
+
+  // A character who uploaded before, then logged off without uploading tonight (PC shut down right away): friends
+  // who were in the group carry fresher copies. Those fill in only what came after the character's own upload: days
+  // from its last day on, where the copy has played longer, and runs, fights, deaths and drops newer than the upload.
+  // The character's next own upload replaces all of it, so a copy can never rewrite older history.
+  function fillFromCopies(ch, days, list) {
+    const own = Number(ch.lastSeen) || 0, fresh = list.filter(c => c.seen > own);
+    if (!fresh.length) return;
+    const last = Object.keys(days).sort().pop() || "";
+    for (const c of fresh.sort((a, b) => a.seen - b.seen)) {
+      for (const [k, d] of Object.entries(c.data.days && typeof c.data.days === "object" ? c.data.days : {}))
+        if (k >= last && d && typeof d === "object" && (+d.played || 0) > (+(days[k] && days[k].played) || 0)) days[k] = d;
+      for (const f of ["runs", "fights", "deaths", "notable"]) {
+        const mine = Array.isArray(ch[f]) ? ch[f] : Object.values(ch[f] || {});
+        const id = e => `${e.t}|${e.inst || e.boss || e.by || e.item || e.cause || ""}`, have = new Map(mine.map((e, i) => [e && id(e), i]));
+        for (const e of Array.isArray(c.data[f]) ? c.data[f] : Object.values(c.data[f] || {})) {
+          if (!e || !(e.t > own - 3600)) continue; // an hour of overlap: a run started before the upload can finish after it
+          if (have.has(id(e))) mine[have.get(id(e))] = e; else { have.set(id(e), mine.length); mine.push(e); }
+        }
+        ch[f] = mine.sort((a, b) => ((a && a.t) || 0) - ((b && b.t) || 0));
+      }
+      // the run that was still open at the upload has come in finished
+      if (ch.run && ch.runs.some(r => r && r.t === ch.run.t && r.inst === ch.run.inst)) delete ch.run;
+      ch.relayFill = true;
+    }
   }
 
   // FunStats 1.13.6 folded the "Name-" copies (Forever's empty realm, 2026-11-20) into the real character but kept the
@@ -149,10 +175,10 @@
     return best && rows.filter(r => r.score).length > 1 ? { best, top, share } : null;
   }
 
-  // Most Wanted: enemy players with at least 2 kills on our heroes in the 7 days before `now` (unix seconds), so the
-  // board keeps several names and each one drops off a week after their kills. Most heroes first, then most kills.
-  // `all` is [{ p, d }] (a hero and one of their deaths).
-  const WANTED_DAYS = 7, WANTED_KILLS = 2;
+  // Most Wanted: real nemeses only. An enemy player is wanted after killing our heroes 3 times across at least two of
+  // them, or 5 times in all, within the 14 days before `now` (unix seconds). Two lucky kills on one hero isn't a feud,
+  // and two weeks keeps the board steady. Most heroes first, then most kills. `all` is [{ p, d }] (a hero and one of their deaths).
+  const WANTED_DAYS = 14, WANTED_KILLS = 3, WANTED_ALONE = 5;
   function mostWanted(all, now) {
     const since = now - WANTED_DAYS * 86400, killers = {};
     all.forEach(({ p, d }) => {
@@ -162,7 +188,7 @@
       // class, race and level as last seen (addon 1.13+ records them)
       for (const f of ["byClass", "byRace", "byLvl"]) if (d[f] && !(k.who[f] && k.who[f].t > d.t)) k.who[f] = { v: d[f], t: d.t };
     });
-    return Object.entries(killers).filter(([, k]) => k.n >= WANTED_KILLS)
+    return Object.entries(killers).filter(([, k]) => k.n >= WANTED_KILLS && (k.victims.size > 1 || k.n >= WANTED_ALONE))
       .sort((a, b) => b[1].victims.size - a[1].victims.size || b[1].n - a[1].n).slice(0, 8);
   }
 

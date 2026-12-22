@@ -960,9 +960,16 @@ local function EndRun()
   PushCapped(C.runs, r, MAX_RUNS)
 end
 
+-- Logged out inside and back more than 10 minutes later (the next day, say): that run ended when we were last seen.
+local function EndStaleRun()
+  local r = C.run
+  if r and not r.left and time() - (r.last or r.t) > RUN_GRACE then r.left = r.last; EndRun() end
+end
+
 local function OnZone()
   local inInstance, kind = IsInInstance()
   OnPvPZone(inInstance and kind)
+  EndStaleRun()
   local r = C.run
   if inInstance and (kind == "party" or kind == "raid") then
     local name, _, diffID, diffName = GetInstanceInfo()
@@ -991,6 +998,7 @@ local function OnZone()
 end
 
 local function RunTick()
+  EndStaleRun()
   local r = C.run
   if not r then return end
   if not r.left then r.last = time() elseif time() - r.left > RUN_GRACE then EndRun() end

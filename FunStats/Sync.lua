@@ -284,6 +284,21 @@ local function OnDay(list, day)
   return out
 end
 
+-- Finished runs plus the one still open (it only closes 10 minutes after leaving), so friends get tonight's
+-- dungeon even if we log off right away. The open one is sent again, finished, next time.
+local function Runs(ch)
+  local list, r = ch.runs or {}, ch.run
+  if type(r) ~= "table" or not r.t then return list end
+  local dur = (r.left or r.last or r.t) - r.t
+  if (r.bosses or 0) == 0 and (r.wipes or 0) == 0 and dur < 300 then return list end
+  local open = {}
+  for k, v in pairs(r) do open[k] = v end
+  open.dur, open.left, open.last = dur, nil, nil
+  local out = { unpack(list) }
+  out[#out + 1] = open
+  return out
+end
+
 local function ValidKey(key)
   return type(key) == "string" and #key < 80 and key:find("^[^%-]+%-.+$") and not OwnChars()[key]
 end
@@ -312,15 +327,17 @@ end
 -- Add entries we don't have yet (matched by timestamp + text), keeping the list sorted and capped.
 local function MergeEvents(list, incoming, cap)
   local seen = {}
-  for _, e in ipairs(list) do
-    if type(e) == "table" then seen[EventId(e)] = true end
+  for i, e in ipairs(list) do
+    if type(e) == "table" then seen[EventId(e)] = i end
   end
   for _, e in ipairs(incoming) do
     if type(e) == "table" and tonumber(e.t) then
       local id = EventId(e)
-      if not seen[id] then
-        seen[id] = true
+      -- the same event again is the newer copy: a run still open last time may have finished since
+      if seen[id] then list[seen[id]] = e
+      else
         list[#list + 1] = e
+        seen[id] = #list
       end
     end
   end
@@ -332,8 +349,11 @@ end
 -- Protocol
 ---------------------------------------------------------------------------
 
+local lastHello = -1000
+
 local function SendHello()
   if not FunStatsDB or not FunStatsDB.chars then return end
+  lastHello = GetTime()
   local c = {}
   for key, ch in pairs(OwnChars()) do
     local d = LatestDay(ch.days)
@@ -344,6 +364,8 @@ end
 
 local function OnHello(msg, sender)
   if type(msg.c) ~= "table" then return end
+  -- They may have been inside an instance (no addon chat there) when we said hello: say it again, once a minute at most.
+  if GetTime() - lastHello > 60 then SendHello() end
   for key, info in pairs(msg.c) do
     if ValidKey(key) and type(info) == "table" and type(info.d) == "string" then
       local rep = FunStatsDB.synced[key]
@@ -365,18 +387,19 @@ local function OnRequest(msg, sender)
   if served[tag] and GetTime() - served[tag] < 60 then return end
   served[tag] = GetTime()
 
-  if not Send({ k = "m", c = key, v = Meta(ch) }, "WHISPER", sender) then return end
   local since = type(msg.s) == "string" and msg.s or ""
   local days = {}
   for day in pairs(ch.days or {}) do
     if type(day) == "string" and day >= since then days[#days + 1] = day end
   end
-  table.sort(days)
+  -- newest first and the profile last: if we log off mid-way, tonight's dungeon has already gone out
+  table.sort(days, function(a, b) return a > b end)
+  local runs = Runs(ch)
   for _, day in ipairs(days) do
     local msg = {
       k = "d", c = key, d = day, v = ch.days[day],
       x = OnDay(ch.deaths, day), n = OnDay(ch.notable, day),
-      b = OnDay(ch.fights, day), u = OnDay(ch.runs, day),
+      b = OnDay(ch.fights, day), u = OnDay(runs, day),
     }
     -- A long raid night can be too big for one message: then the fights go without their meters, or without fights.
     if #Encode(msg) > 400 * CHUNK then
@@ -388,9 +411,9 @@ local function OnRequest(msg, sender)
       msg.b = bare
       if #Encode(msg) > 400 * CHUNK then msg.b = nil end
     end
-    local ok = Send(msg, "WHISPER", sender)
-    if not ok then break end -- queue full; the rest follows on the next hello
+    if not Send(msg, "WHISPER", sender) then return end -- queue full; the rest follows on the next hello
   end
+  Send({ k = "m", c = key, v = Meta(ch) }, "WHISPER", sender)
 end
 
 local function OnMeta(msg)
@@ -512,6 +535,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     HelloSoon(15)
   elseif event == "GROUP_ROSTER_UPDATE" then
     if IsInGroup() then HelloSoon(6) end
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- Forever hides addon messages inside instances: share the dungeon's numbers as soon as we're out, before anyone logs off.
+    if not IsInInstance() and (IsInGroup() or IsInGuild()) then HelloSoon(10) end
   elseif event == "CHAT_MSG_SYSTEM" then
     WentOffline(...)
   end
@@ -523,3 +549,4 @@ frame:RegisterEvent("CHAT_MSG_SYSTEM")
 frame:RegisterEvent("CHAT_MSG_ADDON")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")

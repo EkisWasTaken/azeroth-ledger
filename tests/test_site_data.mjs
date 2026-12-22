@@ -48,6 +48,30 @@ test("a character's own upload beats any relay copy", () => {
   assert.ok(!ch.relay);
 });
 
+test("a friend's fresher copy fills in tonight's dungeon when the owner shut down without uploading", () => {
+  const own = Date.parse("2026-11-10T18:00:00Z") / 1000, run = { t: own + 600, inst: "Deadmines", dur: 1800, bosses: 6 };
+  const [ch] = load([
+    { id: "c:Hero-R", kind: "char", char_key: "Hero-R", updated_at: "2026-11-10T18:00:00Z",
+      data: { name: "Hero", lastSeen: own, days: { "2026-11-09": { dmg: 5, played: 100 }, "2026-11-10": { dmg: 1, played: 60 } },
+        runs: [{ t: own - 86400, inst: "Stockade", dur: 900 }], run: { t: own + 600, inst: "Deadmines", bosses: 1 } } },
+    relay("a", "2026-11-10T21:00:00Z", { "2026-11-09": { dmg: 999, played: 999 }, "2026-11-10": { dmg: 40, played: 3000 } },
+      { runs: [{ t: own - 86400, inst: "Stockade", dur: 1 }, run] }),
+  ]);
+  assert.equal(ch.days["2026-11-09"].dmg, 5);   // older history stays the owner's
+  assert.equal(ch.days["2026-11-10"].dmg, 40);  // tonight comes from the copy
+  assert.deepEqual(ch.runs.map(r => [r.inst, r.dur]), [["Stockade", 900], ["Deadmines", 1800]]);
+  assert.equal(ch.run, undefined);              // the open run came in finished
+});
+
+test("a copy older than the owner's own upload changes nothing", () => {
+  const [ch] = load([
+    { id: "c:Hero-R", kind: "char", char_key: "Hero-R", updated_at: "2026-11-10T22:00:00Z",
+      data: { name: "Hero", lastSeen: Date.parse("2026-11-10T22:00:00Z") / 1000, days: { "2026-11-10": { dmg: 1, played: 60 } } } },
+    relay("a", "2026-11-10T21:00:00Z", { "2026-11-10": { dmg: 40, played: 3000 } }),
+  ]);
+  assert.equal(ch.days["2026-11-10"].dmg, 1);
+});
+
 test("observations only fill missing days, and two observers of one day count once", () => {
   const obs = (who, days) => ({ id: `o:${who}:Hero-R`, kind: "obs", char_key: "Hero-R", updated_at: "2026-11-10T00:00:00Z", data: { name: "Hero", days } });
   const [ch] = load([
@@ -82,18 +106,19 @@ test("leading many stats beats topping one; nobody wins alone or with nothing do
   assert.equal(scorePotw([p("A", { dmg: 100 }), p("B", {}), p("C", {})], FIELDS), null); // one of three played: no contest
 });
 
-test("Most Wanted: everyone with 2+ kills on us in the last 7 days, older kills drop off", () => {
+test("Most Wanted: 3 kills across two heroes or 5 on one, in the last 14 days", () => {
   const now = 1794000000, day = 86400, a = { name: "Ann" }, b = { name: "Bo" };
   const kill = (p, by, ago) => ({ p, d: { t: now - ago * day, cause: "player", by } });
   const board = mostWanted([
-    kill(a, "Gank", 1), kill(b, "Gank", 2),           // two heroes: tops the board
-    kill(a, "Stab", 1), kill(a, "Stab", 3), kill(a, "Stab", 4), // one hero, three times
-    kill(a, "Once", 1),                               // one kill: not wanted
-    kill(a, "Old", 8), kill(b, "Old", 9), kill(a, "Old", 6), // only one kill this week
+    kill(a, "Gank", 1), kill(b, "Gank", 2), kill(b, "Gank", 10), // two heroes, three times: tops the board
+    ...[1, 2, 3, 4, 5].map(n => kill(a, "Camp", n)),             // one hero, five times
+    kill(a, "Stab", 1), kill(a, "Stab", 3), kill(a, "Stab", 4),  // one hero, three times: not yet a nemesis
+    kill(a, "Pair", 1), kill(b, "Pair", 1),                      // two kills: not wanted
+    kill(a, "Old", 15), kill(b, "Old", 16), kill(a, "Old", 13),  // only one kill in the last 14 days
     { p: a, d: { t: now - day, cause: "mob", by: "Wolf" } }, { p: b, d: { t: now - day, cause: "mob", by: "Wolf" } },
   ], now);
-  assert.deepEqual(board.map(([n]) => n), ["Gank", "Stab"]);
-  assert.equal(board[1][1].n, 3);
+  assert.deepEqual(board.map(([n]) => n), ["Gank", "Camp"]);
+  assert.equal(board[1][1].n, 5);
 });
 
 test("loot showcase: the newest epic, BoE and equipped drops; mailed copies and plain rares left out", () => {
